@@ -1,0 +1,37 @@
+{
+  "id": "016",
+  "version": 1,
+  "fileName": "neotokyo.mov",
+  "mimeType": "video/quicktime",
+  "bytes": 66112372,
+  "sha256": "7e153f74b1e8137eca96d6eb0d51451487d7b16d6bec4351c79d1d269ac409eb",
+  "fingerprint": "d53b9f09b82b184e1b9c61c96291d6a50a565330b545647e5878cdaef4281046",
+  "durationSec": 44.1,
+  "width": 1934,
+  "height": 1080,
+  "frameRate": 30,
+  "codec": "h264",
+  "profile": "High",
+  "level": 42,
+  "pixelFormat": "yuv420p",
+  "bitRate": 11986039,
+  "runtimeMethod": "original",
+  "loop": {
+    "mode": "crossfade",
+    "crossfadeSec": 1.5,
+    "seamSsim": null
+  },
+  "source": {
+    "fileName": "neotokyo.mov",
+    "bytes": 66112372,
+    "sha256": "7e153f74b1e8137eca96d6eb0d51451487d7b16d6bec4351c79d1d269ac409eb",
+    "fingerprint": "d53b9f09b82b184e1b9c61c96291d6a50a565330b545647e5878cdaef4281046",
+    "codec": "h264",
+    "width": 1934,
+    "height": 1080,
+    "durationSec": 44.1,
+    "frames": 1323,
+    "audio": "aac"
+  },
+  "importedAt": "2026-11-30T12:49:55.650Z"
+}

@@ -1,0 +1,52 @@
+{
+  "id": "001",
+  "version": 1,
+  "fileName": "signal-control-001.v1.mp4",
+  "mimeType": "video/mp4",
+  "bytes": 443008981,
+  "sha256": "a244fd94dc9f8397f351b5cae953af20cdf5b71b157392293d58c14bfb2aa266",
+  "fingerprint": "75b05c1d13ec4e882b10ede25329e0f7516785a49d698eff26b8f56ac860984a",
+  "durationSec": 294.433,
+  "width": 1934,
+  "height": 1080,
+  "frameRate": 30,
+  "codec": "h264",
+  "profile": "High",
+  "level": 42,
+  "pixelFormat": "yuv420p",
+  "bitRate": 12033815,
+  "runtimeMethod": "remux",
+  "checks": {
+    "fastStart": true,
+    "noAudioTrack": true,
+    "yuv420p": true,
+    "frameCountPreserved": true,
+    "resolutionPreserved": true,
+    "videoStreamBitExact": true
+  },
+  "loop": {
+    "mode": "crossfade",
+    "crossfadeSec": 1.5,
+    "seamSsim": 0.124868,
+    "adjacentFrameSsim": [
+      0.95745,
+      0.99929,
+      0.999898,
+      0.826077,
+      0.328189
+    ]
+  },
+  "source": {
+    "fileName": "1129.mov",
+    "bytes": 443151350,
+    "sha256": "f3f89fc25698ea89a6173a84d794bee958040705058f9b54cb2a353522411846",
+    "fingerprint": "2c6fd25874df9131c948672bb2922b633b0f61ff66f82a8e4a35506c91896a95",
+    "codec": "h264",
+    "width": 1934,
+    "height": 1080,
+    "durationSec": 294.433,
+    "frames": 8833,
+    "audio": "aac 2ch 44100Hz"
+  },
+  "importedAt": "2026-11-29T21:50:44.499Z"
+}
