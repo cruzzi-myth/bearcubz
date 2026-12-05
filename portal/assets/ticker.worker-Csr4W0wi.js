@@ -1,0 +1,1 @@
+(function(){self.onmessage=e=>{setInterval(()=>self.postMessage(0),Math.max(16,e.data.intervalMs))}})();

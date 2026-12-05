@@ -1,0 +1,49 @@
+# PREPARED, NOT INSTALLED. Would live at .github/workflows/pages.yml.
+# Publishes ONLY the production site. Anything not listed here stops being served from bearcubz.com.
+# It does not hide files on github.com: the repository is public and keeps its history.
+#
+# To install (needs the owner's approval): commit this file, then set repository
+# Settings -> Pages -> Source to "GitHub Actions". To undo: set Source back to "Deploy from a branch: master / (root)".
+name: Publish production site
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Stage the allow-listed files
+        run: |
+          set -euo pipefail
+          mkdir _site
+          for item in index.html 404.html CNAME assets events oracle package-resume passport portal signal-lost universe vote; do
+            test -e "$item" || { echo "missing: $item"; exit 1; }
+            cp -R "$item" _site/
+          done
+      - name: Refuse source, secret or hidden files
+        run: |
+          set -euo pipefail
+          bad=$(find _site -type f \( -name '*.ts' -o -name '*.tsx' -o -name '*.sql' -o -name '*.md' -o -name '*.sh' -o -name '*.toml' -o -name '*.map' -o -name '*.pem' -o -name '*.key' -o -name 'package*.json' -o -name 'deno.lock' -o -name '.*' \))
+          if [ -n "$bad" ]; then echo "not allowed on the public site:"; echo "$bad"; exit 1; fi
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4
