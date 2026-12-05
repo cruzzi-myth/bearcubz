@@ -1,4 +1,5 @@
 import { supabase } from '../../../services/supabaseClient';
+import type { Phase01Recipient } from '../lib/phase01Recipients';
 import type {
   AdminArtistProfile,
   AdminAsset,
@@ -250,10 +251,21 @@ export type SendInvitationResult =
   | { ok: true; invitationId: string; created: boolean; delivery: 'sent' }
   | { ok: false; error: string; invitationId?: string; failure?: { code: string; message: string } };
 
-/** Admin-only: creates (or reuses) the pending invitation for this exact
- * email + collaboration and asks Supabase Auth to email the secure
+/** Admin-only: the approved invitation recipients. They are held on the server, never in this bundle. */
+export async function listInvitationRecipients(): Promise<ApiResult<Phase01Recipient[]>> {
+  const { data, error } = await supabase.functions.invoke('portal-admin-send-invitation', { body: { op: 'recipients' } });
+  if (error) {
+    const body = await (error as { context?: Response }).context?.clone?.().json().catch(() => null);
+    return { ok: false, error: String(body?.error ?? 'RECIPIENTS_UNAVAILABLE') };
+  }
+  if (data?.ok !== true || !Array.isArray(data.recipients)) return { ok: false, error: 'RECIPIENTS_UNAVAILABLE' };
+  return { ok: true, data: data.recipients as Phase01Recipient[] };
+}
+
+/** Admin-only: creates (or reuses) the pending invitation for this approved
+ * recipient and asks Supabase Auth to email the secure
  * sign-in link. Never exposes privileged credentials to the browser. */
-export async function sendInvitation(input: { email: string; collaborationId: string }): Promise<SendInvitationResult> {
+export async function sendInvitation(input: { recipientKey: string }): Promise<SendInvitationResult> {
   const { data, error } = await supabase.functions.invoke('portal-admin-send-invitation', { body: input });
   if (error) {
     // Non-2xx responses surface as FunctionsHttpError with the Response in `context`.

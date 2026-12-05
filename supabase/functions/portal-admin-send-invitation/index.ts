@@ -2,14 +2,12 @@ import { corsHeaders, json } from '../_shared/cors.ts';
 import { requiredEnv, createAdminClient } from '../_shared/clients.ts';
 import { requireAdmin } from '../_shared/requireAdmin.ts';
 import { isValidInvitationEmail, normalizeInvitationEmail, resolveExpiryDays } from '../_shared/invitationValidation.ts';
-import { classifyEmailError, findPhase01Recipient, revisedProposalReady, sendCooldownDecision } from '../_shared/invitationPolicy.ts';
+import { ALLOWLIST_ENV, BYPASS_ENV, classifyEmailError, findPhase01Recipient, findPhase01RecipientByKey, parseRecipientAllowlist, revisedProposalReady, sendCooldownDecision, testBypassAllowed } from '../_shared/invitationPolicy.ts';
 
 // Fixed, server-side redirect target (never taken from the request).
 const PORTAL_REDIRECT_URL = Deno.env.get('PORTAL_REDIRECT_URL') ?? 'https://bearcubz.com/portal/';
-// Dev/test projects only: lets disposable identities exercise this
-// function. Never set on production, where only the exact Phase 01
-// (email, collaboration) pairs may be mailed.
-const POLICY_DISABLED = Deno.env.get('PORTAL_INVITATION_POLICY_DISABLED') === 'true';
+// The recipients are a function secret (see invitationPolicy.ts), never source. A test-only setting can
+// let the development project mail disposable identities; testBypassAllowed() ignores it anywhere else.
 
 Deno.serve(async (request) => {
   if (request.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
@@ -21,15 +19,33 @@ Deno.serve(async (request) => {
   const admin = await requireAdmin(env.supabaseUrl, request.headers.get('Authorization'));
   if (!admin) return json({ error: 'NOT_AUTHORIZED' }, 403);
 
-  let body: { email?: string; collaborationId?: string; expiresInDays?: number };
+  let body: { op?: string; recipientKey?: string; email?: string; collaborationId?: string; expiresInDays?: number };
   try {
     body = await request.json();
   } catch {
     return json({ error: 'INVALID_JSON' }, 400);
   }
+  if (!body || typeof body !== 'object') return json({ error: 'INVALID_JSON' }, 400);
 
-  const email = normalizeInvitationEmail(body.email);
-  const collaborationId = String(body.collaborationId ?? '');
+  // Read per request, so changing the secret needs no redeploy.
+  const allowlist = parseRecipientAllowlist(Deno.env.get(ALLOWLIST_ENV));
+  const approved = allowlist.ok ? allowlist.recipients : [];
+  const POLICY_DISABLED = testBypassAllowed(Deno.env.get(BYPASS_ENV), env.supabaseUrl);
+
+  // The Command Center asks who it may offer. Only reachable past requireAdmin above.
+  if (body.op === 'recipients') {
+    return allowlist.ok ? json({ ok: true, recipients: approved }) : json({ error: 'ALLOWLIST_NOT_CONFIGURED' }, 503);
+  }
+  if (body.op !== undefined) return json({ error: 'INVALID_INPUT' }, 400);
+  if (!allowlist.ok && !POLICY_DISABLED) return json({ error: 'ALLOWLIST_NOT_CONFIGURED' }, 503);
+
+  // A recipient is chosen by key and the address is resolved here. The older { email, collaborationId } form
+  // is still accepted, and still checked against the same list, so the already-published page keeps working.
+  const chosen = typeof body.recipientKey === 'string' ? findPhase01RecipientByKey(approved, body.recipientKey) : null;
+  if (typeof body.recipientKey === 'string' && !chosen) return json({ error: 'RECIPIENT_NOT_AUTHORIZED' }, 403);
+
+  const email = chosen ? chosen.email : normalizeInvitationEmail(body.email);
+  const collaborationId = chosen ? chosen.collaborationId : String(body.collaborationId ?? '');
   if (!isValidInvitationEmail(email) || !collaborationId) return json({ error: 'INVALID_INPUT' }, 400);
 
   const db = createAdminClient(env.supabaseUrl, env.serviceKey);
@@ -37,20 +53,21 @@ Deno.serve(async (request) => {
     db.from('portal_admin_audit_log').insert({ admin_id: admin.uid, action, target_table: 'artist_invitations', target_id: targetId, details });
 
   // 1. Recipient policy: exact approved pairs only.
-  const recipient = findPhase01Recipient(email, collaborationId);
+  const recipient = chosen ?? findPhase01Recipient(approved, email, collaborationId);
   if (!recipient && !POLICY_DISABLED) return json({ error: 'RECIPIENT_NOT_AUTHORIZED' }, 403);
 
   // 2. The collaboration must exist.
   const collab = await db.from('collaborations').select('id').eq('id', collaborationId).maybeSingle();
   if (!collab.data) return json({ error: 'INVALID_COLLABORATION' }, 400);
 
-  // 3. Setia's revised proposal must have replaced the original and be clean + approved.
-  if (recipient?.requiresRevisedProposal) {
+  // 3. Where the recipient carries that condition, a revised proposal must have replaced the original
+  //    and be clean + approved.
+  if (recipient?.supersededProposalSha256) {
     const assets = await db
       .from('collaboration_assets')
       .select('asset_type, is_active, upload_status, security_status, security_review_status, file_sha256')
       .eq('collaboration_id', collaborationId);
-    if (assets.error || !revisedProposalReady(collaborationId, assets.data ?? [])) {
+    if (assets.error || !revisedProposalReady(recipient.supersededProposalSha256, assets.data ?? [])) {
       return json({ error: 'REVISED_PROPOSAL_NOT_READY' }, 409);
     }
   }

@@ -34,6 +34,7 @@ const SEND_ERRORS: Record<string, string> = {
   ALREADY_SENT_RECENTLY: 'An email was sent for this invitation moments ago. Wait before sending again.',
   INVALID_COLLABORATION: 'That collaboration does not exist.',
   NOT_AUTHORIZED: 'Administrator access is required.',
+  ALLOWLIST_NOT_CONFIGURED: 'The approved recipient list is not set up on the server, so nothing can be sent.',
 };
 
 export function describeSendError(code: string): string {

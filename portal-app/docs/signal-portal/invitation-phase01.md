@@ -3,12 +3,17 @@
 ## What exists
 - **Command Center → Invitations → Send Invitation** (administrator only). Pick an artist, confirm the
   email and collaboration shown, tick the confirmation box, click **Send Invitation**.
-- Backend: `portal-admin-send-invitation` (admin-verified server-side). Only these exact pairs are mailable
-  on production:
-  - `bearcubzmusic@gmail.com` → CLIMBING TREES (`fb260abd-2c12-479b-a7db-047e3da810fc`)
-  - `setiahaven@gmail.com` → WONKY LIQUID DREAMS (`c297d5be-14d9-4f2b-93e2-a184e1ed2b83`)
-- Setia's send is **refused** until the original proposal is no longer active and a different proposal PDF
-  is ready, clean and security-approved (`REVISED_PROPOSAL_NOT_READY`).
+- Backend: `portal-admin-send-invitation` (admin-verified server-side). On production only the exact
+  (address, collaboration) pairs in the function secret `PORTAL_INVITATION_ALLOWLIST` are mailable. **Recipients
+  are personal data and are never written in this repository, which is public.** The Command Center asks the
+  function for the list at run time.
+  - The secret is a JSON list; each entry has `key` (lower-case letters, digits, hyphens; not an address),
+    `email`, `collaborationId`, `artistName`, `collaborationTitle` and, optionally,
+    `supersededProposalSha256`. Made-up example:
+    `[{"key":"artist-a","email":"artist-a@example.com","collaborationId":"11111111-1111-4111-8111-111111111111","artistName":"Artist A","collaborationTitle":"PROJECT A"}]`
+  - A missing or malformed secret approves nobody (`ALLOWLIST_NOT_CONFIGURED`).
+- A recipient that carries `supersededProposalSha256` is **refused** until that proposal is no longer active and a
+  different proposal PDF is ready, clean and security-approved (`REVISED_PROPOSAL_NOT_READY`).
 - Delivery states shown: Invitation created → Email delivery requested → Email sent *(accepted by mail
   provider)* / Delivery failed → Invitation accepted / expired / revoked. "Sent" means Supabase Auth handed the
   message to the configured mail provider; inbox delivery is not observable and is never claimed.
@@ -85,4 +90,5 @@ Subject: `BEλR CUBZ // THE COLLECTIVE — Private Collaboration Access`
 - `EMAIL_RATE_LIMITED` — the email rate limit was reached; raise it in Authentication → Rate Limits. It is never bypassed.
 - `SMTP_NOT_CONFIGURED` — the built-in mailer only mails team members; custom SMTP must be enabled.
 - `SMTP_REJECTED` — the provider refused the message; check the Resend key and sender domain.
-- `REVISED_PROPOSAL_NOT_READY` — Setia's proposal gate (original still active, or the replacement is not clean + approved).
+- `REVISED_PROPOSAL_NOT_READY` — the revised-proposal gate (original still active, or the replacement is not clean + approved).
+- `ALLOWLIST_NOT_CONFIGURED` — the `PORTAL_INVITATION_ALLOWLIST` secret is missing or malformed; nothing can be sent.

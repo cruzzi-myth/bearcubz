@@ -2,45 +2,88 @@
 // (Invitation Phase 01). No Deno/Supabase APIs, so it is unit-tested
 // directly (portal-app/tests/security/invitationPolicy.test.mjs).
 
+// The approved recipients are personal data. They are NEVER written in this repository: they come from the
+// function secret named below. This repository is public.
+
 export interface Phase01Recipient {
+  /** Stable handle the Command Center sends back to choose a recipient. */
+  key: string;
   email: string;
   collaborationId: string;
   artistName: string;
   collaborationTitle: string;
-  /** True when a revised proposal must replace the superseded one
-   * (and be clean + approved) before this invitation may be sent. */
-  requiresRevisedProposal: boolean;
+  /** SHA-256 of a proposal that must have been replaced (by a clean, approved one) before this invitation
+   * may be sent; null when there is no such condition. */
+  supersededProposalSha256: string | null;
 }
 
-/** The ONLY (email, collaboration) pairs the send action will mail in
- * Phase 01. Exact pairs, not a pattern — an address is never inferred
- * from an artist name, and XYLØ / Issey Cross are deliberately absent. */
-export const PHASE01_RECIPIENTS: readonly Phase01Recipient[] = [
-  {
-    email: 'bearcubzmusic@gmail.com',
-    collaborationId: 'fb260abd-2c12-479b-a7db-047e3da810fc',
-    artistName: 'BEλR CUBZ',
-    collaborationTitle: 'CLIMBING TREES',
-    requiresRevisedProposal: false,
-  },
-  {
-    email: 'setiahaven@gmail.com',
-    collaborationId: 'c297d5be-14d9-4f2b-93e2-a184e1ed2b83',
-    artistName: 'Setia Saint Haven',
-    collaborationTitle: 'WONKY LIQUID DREAMS',
-    requiresRevisedProposal: true,
-  },
-];
+export const ALLOWLIST_ENV = 'PORTAL_INVITATION_ALLOWLIST';
+export const MAX_RECIPIENTS = 20;
+const MAX_ALLOWLIST_CHARS = 16_000;
 
-/** SHA-256 of the original (superseded) WONKY LIQUID DREAMS proposal.
- * The revised proposal must be a different, active, clean, approved file. */
-export const SUPERSEDED_PROPOSAL_SHA256: Readonly<Record<string, string>> = {
-  'c297d5be-14d9-4f2b-93e2-a184e1ed2b83': 'e6a3fcdc50ec5799dae63f53b0d414d6a41500337b1b00ea0b34f28a2df78a3e',
-};
+export type AllowlistResult = { ok: true; recipients: Phase01Recipient[] } | { ok: false; reason: 'NOT_SET' | 'INVALID' };
 
-export function findPhase01Recipient(email: string, collaborationId: string): Phase01Recipient | null {
+const KEY = /^[a-z0-9-]{1,32}$/;
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const SHA256 = /^[0-9a-f]{64}$/;
+
+const label = (v: unknown, max: number): string | null => (typeof v === 'string' && v.trim().length > 0 && v.length <= max ? v.trim() : null);
+
+function parseRecipient(raw: unknown): Phase01Recipient | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const r = raw as Record<string, unknown>;
+  const key = typeof r.key === 'string' && KEY.test(r.key) ? r.key : null;
+  const email = typeof r.email === 'string' && r.email.length <= 254 && EMAIL.test(r.email.trim()) ? r.email.trim().toLowerCase() : null;
+  const collaborationId = typeof r.collaborationId === 'string' && UUID.test(r.collaborationId) ? r.collaborationId : null;
+  const artistName = label(r.artistName, 80);
+  const collaborationTitle = label(r.collaborationTitle, 120);
+  // A condition that is present but unreadable must not turn into "no condition".
+  const hash = r.supersededProposalSha256 ?? null;
+  if (hash !== null && !(typeof hash === 'string' && SHA256.test(hash))) return null;
+  if (!key || !email || !collaborationId || !artistName || !collaborationTitle) return null;
+  return { key, email, collaborationId, artistName, collaborationTitle, supersededProposalSha256: hash as string | null };
+}
+
+/** Reads the secret. Fails closed: if anything at all is wrong, nobody is approved. Never echoes a value. */
+export function parseRecipientAllowlist(raw: string | null | undefined): AllowlistResult {
+  if (!raw || !raw.trim()) return { ok: false, reason: 'NOT_SET' };
+  const invalid = { ok: false, reason: 'INVALID' } as const;
+  if (raw.length > MAX_ALLOWLIST_CHARS) return invalid;
+  let list: unknown;
+  try { list = JSON.parse(raw); } catch { return invalid; }
+  if (!Array.isArray(list) || list.length === 0 || list.length > MAX_RECIPIENTS) return invalid;
+  const recipients: Phase01Recipient[] = [];
+  for (const entry of list) {
+    const recipient = parseRecipient(entry);
+    if (!recipient || recipients.some((x) => x.key === recipient.key)) return invalid;
+    recipients.push(recipient);
+  }
+  return { ok: true, recipients };
+}
+
+export const BYPASS_ENV = 'PORTAL_INVITATION_POLICY_DISABLED';
+const BYPASS_HOSTS = ['gcbonlvbgyhsgfayvlvz.supabase.co', 'localhost', '127.0.0.1'];
+
+/** The test-only bypass (mail any address) is honoured only on the development project or a local stack. Anywhere
+ * else — production, or any address this code does not recognise — it is ignored even when the setting is on. */
+export function testBypassAllowed(setting: string | undefined, supabaseUrl: string): boolean {
+  if (setting !== 'true') return false;
+  try {
+    return BYPASS_HOSTS.includes(new URL(supabaseUrl).hostname);
+  } catch {
+    return false;
+  }
+}
+
+/** Exact (email, collaboration) pairs, never a pattern. */
+export function findPhase01Recipient(recipients: readonly Phase01Recipient[], email: string, collaborationId: string): Phase01Recipient | null {
   const e = email.trim().toLowerCase();
-  return PHASE01_RECIPIENTS.find((r) => r.email === e && r.collaborationId === collaborationId) ?? null;
+  return recipients.find((r) => r.email === e && r.collaborationId === collaborationId) ?? null;
+}
+
+export function findPhase01RecipientByKey(recipients: readonly Phase01Recipient[], key: string): Phase01Recipient | null {
+  return recipients.find((r) => r.key === key) ?? null;
 }
 
 export interface ProposalAssetRow {
@@ -55,8 +98,7 @@ export interface ProposalAssetRow {
 /** True only when the collaboration has a ready, clean, security-
  * approved, active proposal PDF whose hash differs from the superseded
  * one, and the superseded file is no longer an active proposal. */
-export function revisedProposalReady(collaborationId: string, assets: ProposalAssetRow[]): boolean {
-  const superseded = SUPERSEDED_PROPOSAL_SHA256[collaborationId];
+export function revisedProposalReady(superseded: string | null, assets: ProposalAssetRow[]): boolean {
   if (!superseded) return true;
   const proposals = assets.filter((a) => a.asset_type === 'proposal_pdf' && a.is_active);
   if (proposals.some((a) => a.file_sha256 === superseded)) return false;
