@@ -4,6 +4,7 @@ import type { PerformanceMode } from '../lib/sequence';
 import type { TempoSource } from '../engine/showController';
 import { Slider, useShow } from './shared';
 import { MediaSyncControls } from './MediaSyncControls';
+import { canStartHelper, linkLauncherText } from './linkHelperText';
 
 const TICKS = 32;
 
@@ -37,8 +38,9 @@ function LinkConnection() {
   const statusText = k.state === 'off' ? 'not connected' : k.state === 'connecting' ? 'connecting…' : k.state === 'connected' ? (k.helper === 'stopped' ? 'bridge running, helper stopped' : k.policy === 'waiting' ? 'waiting for a Link session (nobody else is on Link yet)' : k.peers > 0 ? `in a Link session with ${k.peers} other participant${k.peers === 1 ? '' : 's'}` : 'joined, no one else yet') : k.state === 'lost' ? 'connection lost' : 'refused';
   return (
     <div data-testid="link-connection">
-      <p className="sc-hint" data-testid="link-launcher">{k.launcher === 'running' ? 'The Link helper is started by the Signal Control launcher and connects by itself.' : k.launcher === 'starting' ? 'The launcher is starting the Link helper…' : k.launcher === 'not-installed' ? 'The Link helper is not installed in the launcher folder. Manual connection below still works if you run it yourself.' : k.launcher === 'absent' ? 'This copy is not served by the Signal Control launcher, so there is no automatic Link connection. Use the manual connection below.' : 'Looking for the Link helper…'}</p>
+      <p className="sc-hint" data-testid="link-launcher">{linkLauncherText(k.launcher)}</p>
       <div className="sc-row">
+        {canStartHelper(k) ? <button type="button" className="sc-btn sc-btn--small sc-btn--accent" data-testid="link-start-helper" onClick={() => c.startLinkHelper()}>Start Link Helper</button> : null}
         {k.state === 'lost' || k.state === 'refused' ? <button type="button" className="sc-btn sc-btn--small sc-btn--accent" data-testid="link-retry" onClick={() => c.retryLink()}>Retry now</button> : null}
         {k.state === 'connected' || k.state === 'connecting' || k.state === 'lost'
           ? <button type="button" className="sc-btn sc-btn--small" data-testid="link-disconnect" onClick={() => c.disconnectLink()}>Disconnect</button>

@@ -4,6 +4,7 @@ import { formatClock } from '../lib/sequence';
 import type { StandbyMode } from '../lib/standby';
 import { Dialog, Slider, pad2, useShow } from './shared';
 import { OUTPUT_URL } from './Chrome';
+import { canStartHelper, linkHelperShort } from './linkHelperText';
 
 export type DialogName = 'settings' | 'multiview' | 'djay' | null;
 
@@ -71,7 +72,7 @@ function Djay({ onClose }: { onClose: () => void }) {
   const src = s.tempoSource;
   const active = k.state === 'connected' && k.peers > 0 && k.tempo !== null;
   const headline = active ? 'Active Link session' : k.state === 'connected' ? 'Helper connected, no Link peers (waiting for djay Pro with Link on)' : k.state === 'lost' ? 'Link connection lost (reconnecting automatically)' : k.state === 'connecting' ? 'Connecting…' : k.state === 'refused' ? 'Connection refused' : 'Not connected';
-  const helper = k.launcher === 'running' ? 'running (started by the launcher)' : k.launcher === 'starting' ? 'starting…' : k.launcher === 'not-installed' ? 'not installed in the launcher folder' : k.launcher === 'absent' ? 'no launcher at this address (manual only)' : 'checking…';
+  const helper = linkHelperShort(k.launcher);
   const tempoNow = src === 'link' ? (active ? 'Ableton Link (following djay Pro)' : 'Ableton Link selected, but no live Link tempo') : src === 'audio' ? 'Audio-reactive tempo estimate' : src === 'tap' ? 'Tap tempo' : src === 'midi' ? 'MIDI clock' : 'Manual BPM (fallback)';
   const pos = k.phase !== null ? `bar position: beat ${Math.floor(k.phase) + 1} of 4 (phase ${k.phase.toFixed(2)})` : '–';
   return (
@@ -87,6 +88,7 @@ function Djay({ onClose }: { onClose: () => void }) {
         <div><dt>Last error</dt><dd data-testid="djay-error">{k.error ?? 'none'}</dd></div>
       </dl>
       <div className="sc-row">
+        {canStartHelper(k) ? <button type="button" className="sc-btn sc-btn--small sc-btn--accent" data-testid="djay-start-helper" onClick={() => c.startLinkHelper()}>Start Link Helper</button> : null}
         <button type="button" className="sc-btn sc-btn--small sc-btn--accent" data-testid="djay-use-link" disabled={k.state !== 'connected'} onClick={() => c.setTempoSource('link')}>{src === 'link' ? 'Ableton Link is the tempo source' : 'Use Ableton Link as the tempo source'}</button>
         <button type="button" className="sc-btn sc-btn--small" data-testid="djay-retry" onClick={() => c.retryLink()}>Retry</button>
         {k.state !== 'off' ? <button type="button" className="sc-btn sc-btn--small" data-testid="djay-disconnect" onClick={() => c.disconnectLink()}>Disconnect</button> : null}

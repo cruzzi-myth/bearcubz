@@ -76,7 +76,7 @@ import { stateAt, normalizeShow, remapShow, parseShowFile, serializeShow, prefli
 import { newRunner, advance as advanceShow, start as startShow, restart as restartShow, next as nextCue, previous as previousCue, jump as jumpTo, pause as pauseShow, resume as resumeShow, stop as stopShow, setMode as setRunMode, setLoopCue, setLoopShow, summarize, savePosition as savePos, recover as recoverShow, dryRun as dryRunShow, type Runner, type RunMode, type Step, type Summary, type SavedPosition } from '../lib/showRunner';
 
 export type TempoSource = 'manual' | 'tap' | 'audio' | 'midi' | 'link';
-export type LinkView = { state: 'off' | 'connecting' | 'connected' | 'refused' | 'lost'; error: string | null; port: number | null; helper: string | null; policy: string | null; discovery: string | null; peers: number; tempo: number | null; phase: number | null; ageMs: number | null; launcher: 'unknown' | 'absent' | 'not-installed' | 'starting' | 'running'; auto: boolean; restarts: number };
+export type LinkView = { state: 'off' | 'connecting' | 'connected' | 'refused' | 'lost'; error: string | null; port: number | null; helper: string | null; policy: string | null; discovery: string | null; peers: number; tempo: number | null; phase: number | null; ageMs: number | null; launcher: 'unknown' | 'absent' | 'requested' | 'missing' | 'not-installed' | 'starting' | 'running'; auto: boolean; restarts: number };
 export type Notice = { id: number; kind: 'info' | 'warn' | 'error'; text: string };
 
 export type OutputLink = {
@@ -561,13 +561,41 @@ export class ShowController {
    * helper has new random credentials.
    */
   private linkAsk: number | null = null;
+  /** Until when (ms) an absent helper is looked for again, and how often. Opening the page: 10 minutes every 5 s. Start Link Helper: 60 s every second. */
+  private linkWatchUntil = Date.now() + 10 * 60_000;
+  private linkWatchMs = 5000;
+  private linkGen = 0; // bumped by Disconnect and Start: an answer to an older handshake request is ignored
+  private linkRequested = false; // Start Link Helper pressed and no helper has answered since
+  /**
+   * "Start Link Helper": asks macOS to open the installed companion app (BEλR CUBZ // Signal Control Link) through its one fixed address,
+   * signalcontrol://start. The address carries no data. Chrome may ask once to allow opening the app. Then the page looks for the helper
+   * every second for a minute and connects by itself. Stopping is done in the companion app, never from a web page.
+   */
+  startLinkHelper(): void {
+    if (this.disposed || this.snapshot.link.state === 'connected') return;
+    this.linkWatchUntil = Date.now() + 60_000; this.linkWatchMs = 1000; this.linkRequested = true; this.linkGen += 1;
+    if (this.snapshot.link.state === 'lost') { this.disconnectLink(false); this.linkCreds = null; this.linkRetryN = 0; } // a new helper has new credentials
+    this.set({ link: { ...this.snapshot.link, state: this.snapshot.link.state === 'lost' ? 'off' : this.snapshot.link.state, launcher: 'requested', error: null } }); // until the helper answers (then "running")
+    try { window.location.assign('signalcontrol://start'); } catch { /* no handler: reported as missing after the watch */ }
+    void this.autoLink();
+  }
   private async autoLink(): Promise<void> {
     if (this.disposed || this.snapshot.link.state === 'connected' || this.snapshot.link.state === 'connecting') return;
+    const gen = this.linkGen;
     let answer: { installed?: boolean; running?: boolean; port?: number; token?: string; restarts?: number; error?: string | null } | null = null;
     try { const r = await fetch(this.handshakeUrl(), { cache: 'no-store', credentials: 'omit' }); if (r.ok && (r.headers.get('content-type') ?? '').includes('json')) answer = await r.json(); } catch { /* no launcher here */ }
-    if (this.disposed) return;
+    const now = this.snapshot.link.state as LinkView['state'];
+    if (this.disposed || gen !== this.linkGen || now === 'connected' || now === 'connecting') return;
     const l = this.snapshot.link;
-    if (!answer) { this.set({ link: { ...l, launcher: 'absent', auto: false } }); return; }
+    if (!answer) {
+      // Nothing answers yet. Keep looking for a bounded time (fast right after "Start Link Helper", slower after opening the page), so a
+      // helper started after the page connects without a Retry. When a Start request finds nothing, say the companion app is missing.
+      const watching = Date.now() < this.linkWatchUntil;
+      const requested = this.linkRequested;
+      this.set({ link: { ...l, launcher: requested && !watching ? 'missing' : requested ? 'requested' : 'absent', auto: false } });
+      if (watching) this.askLinkLater(this.linkWatchMs);
+      return;
+    }
     if (!answer.installed) { this.set({ link: { ...l, launcher: 'not-installed', auto: false } }); return; }
     if (answer.running && Number.isInteger(answer.port) && typeof answer.token === 'string') {
       this.set({ link: { ...l, launcher: 'running', auto: true, restarts: answer.restarts ?? 0 } });
@@ -1719,7 +1747,7 @@ export class ShowController {
     let socket: WebSocket;
     try { socket = new WebSocket(`ws://127.0.0.1:${port}/link?token=${encodeURIComponent(token)}`); } catch { this.set({ link: { ...this.snapshot.link, state: 'refused', error: 'The browser would not open that address.' } }); return; }
     this.linkSocket = socket; let opened = false;
-    socket.onopen = () => { opened = true; this.linkCreds = { port, token }; this.linkRetryN = 0; this.set({ link: { ...this.snapshot.link, state: 'connected', error: null } }); this.logEvent('Link helper connected'); };
+    socket.onopen = () => { opened = true; this.linkRequested = false; this.linkCreds = { port, token }; this.linkRetryN = 0; this.set({ link: { ...this.snapshot.link, state: 'connected', error: null } }); this.logEvent('Link helper connected'); };
     socket.onmessage = (event) => {
       let m: { kind?: string; tempo?: number; beat?: number; phase?: number; quantum?: number; peers?: number; enabled?: boolean; helper?: string; policy?: string; discovery?: string };
       try { m = JSON.parse(String(event.data)); } catch { return; }
@@ -1728,7 +1756,7 @@ export class ShowController {
         this.linkPolicy = m.policy ?? this.linkPolicy; this.linkDiscovery = m.discovery ?? this.linkDiscovery;
       } else if (m.kind === 'status') { this.linkHelper = m.helper ?? null; this.linkPolicy = m.policy ?? this.linkPolicy; this.linkDiscovery = m.discovery ?? this.linkDiscovery; }
     };
-    socket.onclose = () => { if (this.linkSocket !== socket) return; this.linkSocket = null; this.linkLast = null; this.set({ link: { ...this.snapshot.link, state: opened || retrying ? 'lost' : 'refused', error: opened || retrying ? 'The connection to the helper was lost. Reconnecting automatically; if the launcher was closed, start it again and enter its new port and token.' : 'The helper did not accept the connection (check the port and token, and that it is running).', peers: 0, tempo: null, phase: null } }); if (opened || retrying) this.scheduleLinkRetry(); else if (this.snapshot.link.auto) this.askLinkLater(3000); };
+    socket.onclose = () => { if (this.linkSocket !== socket) return; this.linkSocket = null; this.linkLast = null; this.set({ link: { ...this.snapshot.link, state: opened || retrying ? 'lost' : 'refused', error: opened || retrying ? 'The connection to the helper was lost. Reconnecting automatically; if the launcher was closed, start it again and enter its new port and token.' : 'The helper did not accept the connection (check the port and token, and that it is running).', peers: 0, tempo: null, phase: null } }); if (opened || retrying) this.scheduleLinkRetry(); else if (this.snapshot.link.auto || Date.now() < this.linkWatchUntil) this.askLinkLater(3000); };
     socket.onerror = () => { /* onclose follows */ };
   }
 
@@ -1745,9 +1773,10 @@ export class ShowController {
 
   /** Auto mode: ask the launcher for the CURRENT credentials (a restarted helper has new ones); if it cannot answer, try the old ones. */
   private async reHandshake(old: { port: number; token: string }): Promise<void> {
+    const gen = this.linkGen;
     let fresh: { port: number; token: string } | null = null;
     try { const r = await fetch(this.handshakeUrl(), { cache: 'no-store', credentials: 'omit' }); if (r.ok) { const a = await r.json(); if (a.running && Number.isInteger(a.port) && typeof a.token === 'string') fresh = { port: a.port, token: a.token }; this.set({ link: { ...this.snapshot.link, launcher: a.installed ? (a.running ? 'running' : 'starting') : 'not-installed', restarts: a.restarts ?? this.snapshot.link.restarts } }); } } catch { /* launcher itself is gone */ }
-    if (this.snapshot.link.state !== 'lost' || this.disposed) return;
+    if (this.snapshot.link.state !== 'lost' || this.disposed || gen !== this.linkGen) return;
     const use = fresh ?? old; this.linkCreds = use; this.openLink(use.port, use.token, true);
   }
 
@@ -1762,7 +1791,7 @@ export class ShowController {
   disconnectLink(announce = true): void {
     if (this.linkRetry !== null) { window.clearTimeout(this.linkRetry); this.linkRetry = null; }
     if (this.linkAsk !== null) { window.clearTimeout(this.linkAsk); this.linkAsk = null; }
-    if (announce) { this.linkCreds = null; this.linkRetryN = 0; }
+    if (announce) { this.linkCreds = null; this.linkRetryN = 0; this.linkWatchUntil = 0; this.linkGen += 1; }
     const s = this.linkSocket; this.linkSocket = null; this.linkLast = null;
     try { s?.close(); } catch { /* already closed */ }
     if (announce) this.set({ link: { ...this.snapshot.link, state: 'off', error: null, peers: 0, tempo: null, phase: null, auto: false } });

@@ -80,7 +80,7 @@ try {
   // the djay dialog
   await page.getByRole('button', { name: /djay Link/ }).click(); await sleep(400);
   const dj = (await page.getByTestId('djay-status').innerText()) + ' | ' + (await page.getByTestId('djay-helper').innerText()) + ' | ' + (await page.getByTestId('djay-bpm').innerText()) + ' | ' + (await page.getByTestId('djay-source').innerText());
-  check('the djay Link dialog shows an active session, the helper, the live BPM and the tempo source', /Active Link session/.test(dj) && /launcher/.test(dj) && /128\.00 BPM/.test(dj) && /following djay Pro/.test(dj), dj);
+  check('the djay Link dialog shows an active session, the helper, the live BPM and the tempo source', /Active Link session/.test(dj) && /running on this Mac/.test(dj) && /128\.00 BPM/.test(dj) && /following djay Pro/.test(dj), dj);
   await page.keyboard.press('Escape').catch(() => undefined);
   // Disconnect, then the app must not reconnect by itself
   await page.getByTestId('link-disconnect').click(); await sleep(6000);
