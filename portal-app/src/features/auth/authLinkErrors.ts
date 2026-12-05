@@ -74,6 +74,7 @@ const ALLOWED_RETURN_PATTERNS: RegExp[] = [
   /^\/artist$/,
   /^\/dashboard$/,
   /^\/admin$/,
+  /^\/signal-control(\/(library|sets|engine))?$/,
   /^\/chambers\/(listening|proposals|visuals|transmission)$/,
   /^\/collaboration\/[0-9a-f-]{36}\/(listen|proposal|visuals|respond)$/i,
 ];

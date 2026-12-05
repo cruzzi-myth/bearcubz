@@ -34,8 +34,12 @@
   min-height: 32px;
 }
 
-button.sp-chamber-nav__link {
+button.sp-chamber-nav__link,
+/* Signal Control is a link, but sits among the chamber destinations and matches them. */
+a.sp-chamber-nav__link--destination {
   font: inherit;
+  display: inline-flex;
+  align-items: center;
 }
 
 .sp-chamber-nav__link:hover,

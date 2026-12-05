@@ -371,6 +371,69 @@ button.sp-entrance-v2__nav-link {
   text-align: center;
 }
 
+/* A reply to the person's own action: pinned inside the window, because the dock's resting place is below the fold. */
+.sp-entrance-v2__status-dock--floating {
+  position: fixed;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  z-index: 30;
+  margin: 0;
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+  padding: 14px 18px 6px;
+  background: rgba(6, 6, 10, 0.95);
+  border: 1px solid rgba(255, 45, 120, 0.5);
+  border-radius: 10px;
+}
+
+.sp-entrance-v2__status-dock--floating .sp-entrance-v2__legal-notice,
+.sp-entrance-v2__status-dock--floating .sp-entrance-v2__return {
+  display: none;
+}
+
+/* The sign-in confirmation: centred over the artwork. */
+.sp-entrance-v2__confirm {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  overflow: auto;
+  background: rgba(4, 4, 6, 0.72);
+}
+
+.sp-entrance-v2__confirm-card {
+  width: min(440px, 100%);
+  padding: 24px 22px;
+  text-align: center;
+  background: rgba(9, 9, 15, 0.97);
+  border: 1px solid rgba(255, 45, 120, 0.7);
+  border-radius: 12px;
+  box-shadow: 0 0 32px rgba(255, 45, 120, 0.35);
+  font-family: 'Rajdhani', sans-serif;
+  color: #f4f4ff;
+}
+
+.sp-entrance-v2__confirm-card h2 {
+  margin: 0 0 8px;
+  font-size: 20px;
+  letter-spacing: 0.06em;
+}
+
+.sp-entrance-v2__confirm-card p {
+  margin: 0 0 18px;
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.sp-entrance-v2__confirm-card .sp-entrance-v2__choice-buttons button {
+  font-size: 14px;
+  padding: 13px 24px;
+  background: rgba(255, 45, 120, 0.28);
+}
+
 .sp-entrance-v2__status-msg {
   font-family: 'Rajdhani', sans-serif;
   font-size: 14px;

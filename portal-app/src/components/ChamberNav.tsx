@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useDashboardData } from '../hooks/useDashboardData';
 import { usePortalAuth } from '../features/auth/PortalAuthContext';
 import { resolveNavDestination, PROJECT_INDEPENDENT_PATH, type ChamberSegment } from '../lib/navDestination';
+import { SignalControlNavLink } from '../features/signal-control/auth/SignalControlNavLink';
 import './chamber-nav.css';
 
 const DESTINATIONS: { segment: ChamberSegment; label: string }[] = [
@@ -122,6 +123,8 @@ export function ChamberNav({ currentCollaborationId }: { currentCollaborationId?
           </button>
         );
       })}
+
+      <SignalControlNavLink />
 
       {needsProjectPicker && (
         <label className="sp-chamber-nav__project-picker">

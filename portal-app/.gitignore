@@ -46,3 +46,15 @@ docs/screenshots/stage-k16d/
 *.njsproj
 *.sln
 *.sw?
+
+# Signal Control visual media never goes into ordinary Git history (masters, runtime renditions, archives).
+*.mp4
+*.mov
+*.mkv
+*.webm
+*.mov.zip
+# Signal Control: artwork, screenshots and review reports stay on the operator's Mac (this repository is public).
+docs/signal-control/private/
+docs/signal-control/screenshots/
+src/features/signal-control/assets/
+signal-control.manifest.json

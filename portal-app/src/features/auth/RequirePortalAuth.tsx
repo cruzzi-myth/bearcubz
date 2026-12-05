@@ -4,6 +4,7 @@ import { usePortalAuth } from './PortalAuthContext';
 import { useSignOut } from './useSignOut';
 import { AuthWallPanel } from './AuthWallPanel';
 import { rememberReturnTo } from './authLinkErrors';
+import { SignalControlWallLink } from '../signal-control/auth/SignalControlWallLink';
 
 const STALL_AFTER_MS = 15_000;
 
@@ -89,7 +90,7 @@ export function RequirePortalAuth({ children }: { children: ReactNode }) {
         tone="blocked"
         testId="wall-revoked"
         title="Access revoked"
-        actions={<button type="button" className="sp-wall__button sp-wall__button--quiet" onClick={() => void signOut()}>Sign out</button>}
+        actions={<><SignalControlWallLink /><button type="button" className="sp-wall__button sp-wall__button--quiet" onClick={() => void signOut()}>Sign out</button></>}
       >
         Your Signal Portal access has been revoked. Contact THE COLLECTIVE if you believe this is a mistake.
       </AuthWallPanel>
@@ -104,6 +105,7 @@ export function RequirePortalAuth({ children }: { children: ReactNode }) {
         title="Access pending"
         actions={
           <>
+            <SignalControlWallLink />
             <button type="button" className="sp-wall__button" onClick={retry}>Check again</button>
             <button type="button" className="sp-wall__button sp-wall__button--quiet" onClick={() => void signOut()}>Use a different email</button>
           </>

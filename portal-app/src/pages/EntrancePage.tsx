@@ -6,7 +6,8 @@ import { usePortalAuth } from '../features/auth/PortalAuthContext';
 import { signInWithPasskey } from '../features/auth/passkeyClient';
 import { PASSKEY_MESSAGES } from '../features/auth/passkeyErrors';
 import { parseAuthLinkFailure, parseTokenHashReturn, isSignInReturn, consumeReturnTo, storageUsable } from '../features/auth/authLinkErrors';
-import { decideAccessAction, cooldownRemainingSeconds, ACCESS_MESSAGES, REQUEST_TIMEOUT_MS, SESSION_CHECK_TIMEOUT_MS } from '../features/auth/accessDecision';
+import { decideAccessAction, signInDestination, cooldownRemainingSeconds, ACCESS_MESSAGES, REQUEST_TIMEOUT_MS, SESSION_CHECK_TIMEOUT_MS, type SignalControlAnswer } from '../features/auth/accessDecision';
+import { useSignalControlAccess } from '../features/signal-control/auth/useSignalControlAccess';
 import { useDashboardData } from '../hooks/useDashboardData';
 import { resolveQuickAction, resolveForCollaboration } from '../features/portal-host/portalHostActions';
 import type { HostCollaboration, ProjectChoice, QuickActionId } from '../features/portal-host/portalHostTypes';
@@ -128,20 +129,24 @@ export function EntrancePage() {
   // supabase-js's own listener) has a chance to consume and clear the
   // hash — is what makes the distinction reliable.
   const cameFromMagicLinkRef = useRef(isSignInReturn(window.location.hash, window.location.search));
+  // The server's answer on Signal Control, which does not depend on artist workspace membership.
+  const signalControlState = useSignalControlAccess().state;
+  const signalControl: SignalControlAnswer = signalControlState === 'allowed' ? 'allowed' : signalControlState === 'checking' ? 'checking' : 'other';
   useEffect(() => {
     // Wait for the invitation-acceptance + membership check to finish
     // ('checking' → final) before redirecting, so an invited artist is
     // never sent to an empty, pre-membership workspace. Artists land in
     // their Artist Portal; administrators keep the Dashboard hub.
     if (cameFromMagicLinkRef.current && authStatus === 'signed-in' && authorization !== 'checking') {
+      if (authorization !== 'authorized' && signalControl === 'checking') return;
       cameFromMagicLinkRef.current = false;
       // An authorized visitor continues to where they were headed (a remembered, allow-listed in-app path), else to
-      // their home. A visitor who is not authorized is NOT redirected: the wall explains why (access pending / revoked).
-      const remembered = authorization === 'authorized' ? consumeReturnTo() : null;
-      const target = remembered && (isAdmin || remembered !== '/admin') ? remembered : isAdmin ? '/dashboard' : '/artist';
-      navigate(target, { replace: true });
+      // their home. An operator with no workspace goes to Signal Control. Anyone else is NOT sent onward: the wall
+      // explains why (access pending / revoked).
+      const remembered = authorization === 'authorized' || signalControl === 'allowed' ? consumeReturnTo() : null;
+      navigate(signInDestination({ authorization, isAdmin, signalControl: signalControl === 'allowed', remembered }), { replace: true });
     }
-  }, [authStatus, authorization, isAdmin, navigate]);
+  }, [authStatus, authorization, isAdmin, signalControl, navigate]);
 
   const collaborations: HostCollaboration[] =
     dashboard.kind === 'ready' ? dashboard.collaborations.map((c) => ({ id: c.id, title: c.title, availableAssetTypes: c.availableAssetTypes })) : [];
@@ -204,7 +209,7 @@ export function EntrancePage() {
         return;
       }
       // Success: supabase-js stores the session and PortalAuthContext authorizes it; the effect above then routes onward.
-      setState({ kind: 'idle' });
+      // The "checking" message stays up until it does, so the entrance never looks as if nothing happened.
     } catch {
       setState({ kind: 'network-error', message: 'We could not reach Signal Portal. Check your connection, then press Continue again.' });
     } finally {
@@ -239,7 +244,7 @@ export function EntrancePage() {
   // the routing as soon as the backend answers (never from the session alone).
   useEffect(() => {
     if (!waitingForSession) return;
-    const decision = decideAccessAction({ authStatus, authorization, isAdmin });
+    const decision = decideAccessAction({ authStatus, authorization, isAdmin, signalControl });
     if (decision.kind === 'wait') return;
     if (decision.kind === 'request-link') {
       setWaitingForSession(false);
@@ -248,7 +253,7 @@ export function EntrancePage() {
     }
     applyDecision(decision);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [waitingForSession, authStatus, authorization, isAdmin]);
+  }, [waitingForSession, authStatus, authorization, isAdmin, signalControl]);
 
   // ...and never wait forever.
   useEffect(() => {
@@ -262,7 +267,7 @@ export function EntrancePage() {
 
   /** Existing-session handling shared by BOTH buttons. Returns true when it handled the click. */
   function handleExistingSession(): boolean {
-    const decision = decideAccessAction({ authStatus, authorization, isAdmin });
+    const decision = decideAccessAction({ authStatus, authorization, isAdmin, signalControl });
     if (decision.kind === 'wait') {
       setState({ kind: 'checking-session' });
       setWaitingForSession(true);
@@ -520,17 +525,28 @@ export function EntrancePage() {
         ))}
       </div>
 
-      <div className="sp-entrance-v2__status-dock" role="status" aria-live="polite">
-        {state.kind === 'confirm-link' && (
-          <div data-testid="confirm-sign-in-link">
-            <p className="sp-entrance-v2__status-msg">Your sign-in link is ready. Press Continue to enter Signal Portal.</p>
+      {/* The one thing a person arriving from a sign-in link has to do, so it sits over the artwork in the middle of
+          the window. The status area below the artwork starts off-screen on a landscape display. */}
+      {state.kind === 'confirm-link' && (
+        <div className="sp-entrance-v2__confirm" data-testid="confirm-sign-in-link">
+          <div className="sp-entrance-v2__confirm-card" role="dialog" aria-labelledby="confirm-link-title" aria-describedby="confirm-link-text">
+            <h2 id="confirm-link-title">One more step to sign in</h2>
+            <p id="confirm-link-text">Your sign-in link is ready. Press Continue to enter Signal Portal.</p>
             <div className="sp-entrance-v2__choice-buttons">
-              <button type="button" onClick={() => void confirmSignInLink()} data-testid="confirm-sign-in-link-button">
+              <button type="button" autoFocus onClick={() => void confirmSignInLink()} data-testid="confirm-sign-in-link-button">
                 Continue to Signal Portal
               </button>
             </div>
           </div>
-        )}
+        </div>
+      )}
+
+      {/* Replies to a sign-in attempt (sent, refused, failed) stay in view. Everything else keeps its place under the artwork. */}
+      <div
+        className={`sp-entrance-v2__status-dock${state.kind !== 'idle' && state.kind !== 'confirm-link' ? ' sp-entrance-v2__status-dock--floating' : ''}`}
+        role="status"
+        aria-live="polite"
+      >
         {state.kind === 'idle' && authStatus !== 'signed-in' && (
           <div data-testid="entrance-signin-help">
             <p className="sp-entrance-v2__status-msg">

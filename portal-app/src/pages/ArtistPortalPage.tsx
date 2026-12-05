@@ -10,6 +10,7 @@ import { PrivateCoverArt } from '../components/PrivateCoverArt';
 import { PortalEmptyState } from '../components/PortalEmptyState';
 import { ArtistPasskeyPanel } from '../features/auth/ArtistPasskeyPanel';
 import { PortalHost } from '../features/portal-host/PortalHost';
+import { SignalControlEntry } from '../features/signal-control/auth/SignalControlEntry';
 import { portalAsset } from '../lib/assetPath';
 import '../pages/dashboard-page.css';
 import './artist-portal-page.css';
@@ -99,6 +100,9 @@ export function ArtistPortalPage() {
             No real artist membership exists for this project yet — artist-account access has not been tested.
           </p>
         )}
+
+        {/* Appears only for artists who were also explicitly authorized as performance operators. */}
+        {!isAdmin && <SignalControlEntry />}
 
         <section className="sp-dash__section" aria-labelledby="artist-project-h">
           <h2 id="artist-project-h">Select a Collaboration</h2>

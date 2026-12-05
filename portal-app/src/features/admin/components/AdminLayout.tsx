@@ -5,12 +5,12 @@ import { usePortalAuth } from '../../auth/PortalAuthContext';
 import { portalAsset } from '../../../lib/assetPath';
 import '../admin.css';
 
-export type AdminTab = 'overview' | 'artists' | 'collaborations' | 'assets' | 'invitations' | 'feedback' | 'attachments' | 'audit' | 'settings';
+export type AdminTab = 'overview' | 'artists' | 'collaborations' | 'assets' | 'invitations' | 'feedback' | 'attachments' | 'audit' | 'settings' | 'signal-control';
 
 // Exported so AdminPage can validate a deep-linked ?tab= query param
 // (Stage K1.6P, from the Admin Controls overlay) against the real,
 // registered tab ids — never trusting the URL value as-is.
-export const ADMIN_TABS: AdminTab[] = ['overview', 'artists', 'collaborations', 'assets', 'invitations', 'feedback', 'attachments', 'audit', 'settings'];
+export const ADMIN_TABS: AdminTab[] = ['overview', 'artists', 'collaborations', 'assets', 'invitations', 'feedback', 'attachments', 'audit', 'settings', 'signal-control'];
 
 const TABS: { id: AdminTab; label: string }[] = [
   { id: 'overview', label: 'Overview' },
@@ -22,6 +22,7 @@ const TABS: { id: AdminTab; label: string }[] = [
   { id: 'attachments', label: 'Attachments' },
   { id: 'audit', label: 'Audit Log' },
   { id: 'settings', label: 'Settings' },
+  { id: 'signal-control', label: 'Signal Control' },
 ];
 
 type Props = {
