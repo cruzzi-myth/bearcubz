@@ -4,9 +4,7 @@
 // authority (it re-checks on every send); this only decides what the
 // Command Center shows and whether it offers the Send button. A parity test
 // (tests/security/proposalGateParity.test.mjs) runs both against the same cases.
-export const SUPERSEDED_PROPOSAL_SHA256: Readonly<Record<string, string>> = {
-  'c297d5be-14d9-4f2b-93e2-a184e1ed2b83': 'e6a3fcdc50ec5799dae63f53b0d414d6a41500337b1b00ea0b34f28a2df78a3e',
-};
+// Which proposal was superseded comes with the recipient from the server.
 
 export interface ProposalAssetFacts {
   assetType: string;
@@ -19,8 +17,7 @@ export interface ProposalAssetFacts {
 
 export type ProposalGate = { ready: true } | { ready: false; reason: 'ORIGINAL_STILL_ACTIVE' | 'NO_VERIFIED_REVISION' };
 
-export function proposalGate(collaborationId: string, assets: ProposalAssetFacts[]): ProposalGate {
-  const superseded = SUPERSEDED_PROPOSAL_SHA256[collaborationId];
+export function proposalGate(superseded: string | null, assets: ProposalAssetFacts[]): ProposalGate {
   if (!superseded) return { ready: true };
   const proposals = assets.filter((a) => a.assetType === 'proposal_pdf' && a.isActive);
   if (proposals.some((a) => a.fileSha256 === superseded)) return { ready: false, reason: 'ORIGINAL_STILL_ACTIVE' };

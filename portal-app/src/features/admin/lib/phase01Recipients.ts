@@ -1,31 +1,14 @@
-// Invitation Phase 01 — the only two recipients the Send Invitation
-// action offers. Mirrors supabase/functions/_shared/invitationPolicy.ts,
-// which is the enforcing authority (the server rejects anything else);
-// this list only drives what the Command Center presents.
+// Invitation Phase 01 — who the Send Invitation panel may offer.
+//
+// There is deliberately no data here. Recipients are personal data, this repository is public and everything
+// in src/ is shipped to every visitor's browser. The list comes from the server at run time, to signed-in
+// administrators only (portal-admin-send-invitation, op 'recipients'), which also enforces it on every send.
 export interface Phase01Recipient {
   key: string;
   artistName: string;
   email: string;
   collaborationId: string;
   collaborationTitle: string;
-  /** When true, the send is gated on the revised proposal (see proposalGate.ts). */
-  requiresRevisedProposal?: boolean;
+  /** When set, the send is gated on a revised proposal (see proposalGate.ts). */
+  supersededProposalSha256: string | null;
 }
-
-export const PHASE01_RECIPIENTS: readonly Phase01Recipient[] = [
-  {
-    key: 'bearcub',
-    artistName: 'BEλR CUBZ',
-    email: 'bearcubzmusic@gmail.com',
-    collaborationId: 'fb260abd-2c12-479b-a7db-047e3da810fc',
-    collaborationTitle: 'CLIMBING TREES',
-  },
-  {
-    key: 'setia',
-    artistName: 'Setia Saint Haven',
-    email: 'setiahaven@gmail.com',
-    collaborationId: 'c297d5be-14d9-4f2b-93e2-a184e1ed2b83',
-    collaborationTitle: 'WONKY LIQUID DREAMS',
-    requiresRevisedProposal: true,
-  },
-];

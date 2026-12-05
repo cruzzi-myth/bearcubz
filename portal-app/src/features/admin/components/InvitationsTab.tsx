@@ -1,9 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useAdminInvitations } from '../hooks/useAdminInvitations';
 import { useAdminCollaborations } from '../hooks/useAdminCollaborations';
-import { createInvitation, revokeInvitation, reissueInvitation, sendInvitation, listAssets } from '../services/adminApi';
+import { createInvitation, revokeInvitation, reissueInvitation, sendInvitation, listAssets, listInvitationRecipients } from '../services/adminApi';
 import { proposalGate, PROPOSAL_GATE_MESSAGE } from '../lib/proposalGate';
-import { PHASE01_RECIPIENTS } from '../lib/phase01Recipients';
+import type { Phase01Recipient } from '../lib/phase01Recipients';
 import { invitationStage, STAGE_LABEL, describeSendError, type InvitationStage } from '../lib/invitationDelivery';
 
 function formatAt(iso: string): string {
@@ -34,13 +34,25 @@ export function InvitationsTab() {
   const collaborations = collabState.kind === 'ready' ? collabState.collaborations : [];
 
   // --- Phase 01 Send Invitation ---
-  const [recipientKey, setRecipientKey] = useState(PHASE01_RECIPIENTS[0].key);
+  // The approved recipients are fetched from the server; none are built into the page.
+  const [allowed, setAllowed] = useState<{ kind: 'loading' } | { kind: 'ready'; list: Phase01Recipient[] } | { kind: 'error'; code: string }>({ kind: 'loading' });
+  useEffect(() => {
+    let cancelled = false;
+    listInvitationRecipients().then((r) => {
+      if (!cancelled) setAllowed(r.ok ? { kind: 'ready', list: r.data } : { kind: 'error', code: r.error });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  const recipients = allowed.kind === 'ready' ? allowed.list : [];
+  const [recipientKey, setRecipientKey] = useState('');
   const [confirmed, setConfirmed] = useState(false);
   const [sending, setSending] = useState(false);
   const [sendMsg, setSendMsg] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
-  const recipient = PHASE01_RECIPIENTS.find((r) => r.key === recipientKey) ?? PHASE01_RECIPIENTS[0];
+  const recipient: Phase01Recipient | undefined = recipients.find((r) => r.key === recipientKey) ?? recipients[0];
   const existingForRecipient =
-    state.kind === 'ready'
+    state.kind === 'ready' && recipient
       ? state.invitations.find((i) => i.email.toLowerCase() === recipient.email && i.collaborationId === recipient.collaborationId && invitationStage(i) !== 'revoked')
       : undefined;
   const existingStage = existingForRecipient ? invitationStage(existingForRecipient) : null;
@@ -49,21 +61,23 @@ export function InvitationsTab() {
   // Live eligibility for recipients whose invitation depends on a revised
   // proposal. Read from the actual asset records (admin RLS), never hardcoded.
   const [gate, setGate] = useState<{ kind: 'na' | 'loading' | 'ready' | 'blocked' | 'error'; reason?: string }>({ kind: 'na' });
+  const gateCollaborationId = recipient?.collaborationId;
+  const superseded = recipient?.supersededProposalSha256 ?? null;
   useEffect(() => {
     let cancelled = false;
-    if (!recipient.requiresRevisedProposal) {
+    if (!gateCollaborationId || !superseded) {
       setGate({ kind: 'na' });
       return;
     }
     setGate({ kind: 'loading' });
-    listAssets(recipient.collaborationId).then((r) => {
+    listAssets(gateCollaborationId).then((r) => {
       if (cancelled) return;
       if (!r.ok) {
         setGate({ kind: 'error' });
         return;
       }
       const result = proposalGate(
-        recipient.collaborationId,
+        superseded,
         r.data.map((a) => ({
           assetType: a.assetType,
           isActive: a.isActive,
@@ -78,13 +92,14 @@ export function InvitationsTab() {
     return () => {
       cancelled = true;
     };
-  }, [recipient.collaborationId, recipient.requiresRevisedProposal]);
+  }, [gateCollaborationId, superseded]);
   const gateBlocksSend = gate.kind === 'loading' || gate.kind === 'blocked' || gate.kind === 'error';
 
   async function handleSend() {
+    if (!recipient) return;
     setSendMsg(null);
     setSending(true);
-    const result = await sendInvitation({ email: recipient.email, collaborationId: recipient.collaborationId });
+    const result = await sendInvitation({ recipientKey: recipient.key });
     setSending(false);
     setConfirmed(false);
     if (result.ok) {
@@ -137,19 +152,26 @@ export function InvitationsTab() {
   return (
     <>
       <h2>Send Invitation</h2>
+      {allowed.kind === 'loading' && <p className="sp-admin__empty">Loading the approved recipients…</p>}
+      {allowed.kind === 'error' && (
+        <p className="sp-admin__status-msg sp-admin__status-msg--error" data-testid="send-recipients-error">
+          {allowed.code === 'ALLOWLIST_NOT_CONFIGURED' || allowed.code === 'NOT_AUTHORIZED' ? describeSendError(allowed.code) : 'Couldn’t load the approved recipients. Reload and try again.'}
+        </p>
+      )}
+      {recipient && (
       <div className="sp-admin__form" aria-label="Send Invitation (Phase 01)">
         <div className="sp-admin__field">
           <label htmlFor="send-artist">Artist</label>
           <select
             id="send-artist"
-            value={recipientKey}
+            value={recipient.key}
             onChange={(e) => {
               setRecipientKey(e.target.value);
               setConfirmed(false);
               setSendMsg(null);
             }}
           >
-            {PHASE01_RECIPIENTS.map((r) => (
+            {recipients.map((r) => (
               <option key={r.key} value={r.key}>
                 {r.artistName}
               </option>
@@ -192,6 +214,7 @@ export function InvitationsTab() {
           {sending ? 'Sending…' : 'Send Invitation'}
         </button>
       </div>
+      )}
 
       <h2 style={{ marginTop: 32 }}>Create Invitation</h2>
       <form className="sp-admin__form" onSubmit={handleCreate}>

@@ -23,6 +23,17 @@ const anon = createClient(U, A, { auth: { persistSession: false } });
 const adminSession = await signInForBrowser(anon, dataset.identities.admin.email, dataset.password);
 const PASSWORD = 'Signal-Portal-Test-Fixture-1!';
 
+// Real recipients are not in this (public) repository. Set PORTAL_INVITATION_ALLOWLIST on the DEVELOPMENT
+// function to two made-up recipients, one with a proposal condition and one without; the panel must show
+// exactly what the server returns.
+const approved = await callEdgeFunction(U, A, 'portal-admin-send-invitation', { authHeader: `Bearer ${adminSession.access_token}`, body: { op: 'recipients' } });
+const recipients = approved.status === 200 ? approved.body.recipients : [];
+const plain = recipients.find((r) => !r.supersededProposalSha256);
+const gated = recipients.find((r) => r.supersededProposalSha256);
+if (!plain || !gated) throw new Error('The development recipient list needs one recipient without a proposal condition and one with it.');
+if (recipients.some((r) => !/@example\.(com|org|net)$|\.(test|invalid)$/.test(r.email))) throw new Error('Development recipients must be made-up addresses.');
+let createdGateCollaboration = false;
+
 const collabId = crypto.randomUUID();
 const otherCollabId = crypto.randomUUID();
 const TITLE = 'K16W-INVITED-PROJECT';
@@ -54,38 +65,31 @@ async function open(session, p, viewport, magicLink = false) {
 
 try {
   // ---- Command Center panel ----
-  await check('Command Center: Send Invitation panel offers exactly BEλR CUBZ and Setia Saint Haven', async () => {
+  await check('Command Center: Send Invitation panel offers exactly the recipients the server approves, in order', async () => {
     const { context, page } = await open(adminSession, '/admin?tab=invitations');
     await page.getByRole('button', { name: /Invitations/ }).first().click().catch(() => {});
     await page.waitForTimeout(800);
     const opts = await page.locator('#send-artist option').allTextContents();
     await context.close();
-    return opts.length === 2 && opts[0].includes('BEλR CUBZ') && opts[1].includes('Setia Saint Haven');
-  });
-  await check('Command Center: no option exists for XYLØ or Issey Cross', async () => {
-    const { context, page } = await open(adminSession, '/admin?tab=invitations');
-    await page.getByRole('button', { name: /Invitations/ }).first().click().catch(() => {});
-    await page.waitForTimeout(800);
-    const text = await page.locator('#send-artist').innerText();
-    await context.close();
-    return !/XYL|Issey/i.test(text);
+    return opts.join('|') === recipients.map((r) => r.artistName).join('|');
   });
   await check('Command Center: shows the exact email + collaboration to confirm; Send is disabled until confirmed', async () => {
     const { context, page } = await open(adminSession, '/admin?tab=invitations');
     await page.getByRole('button', { name: /Invitations/ }).first().click().catch(() => {});
     await page.waitForTimeout(800);
+    await page.locator('#send-artist').selectOption(plain.key);
     const emailTxt = await page.getByTestId('send-email').innerText();
     const collabTxt = await page.getByTestId('send-collab').innerText();
     const send = page.getByRole('button', { name: 'Send Invitation', exact: true });
     const before = await send.isDisabled();
     await page.getByLabel(/I confirm this email address/).check();
     const after = await send.isDisabled();
-    await page.locator('#send-artist').selectOption({ index: 1 });
-    const setiaEmail = await page.getByTestId('send-email').innerText();
-    const setiaCollab = await page.getByTestId('send-collab').innerText();
+    await page.locator('#send-artist').selectOption(gated.key);
+    const nextEmail = await page.getByTestId('send-email').innerText();
+    const nextCollab = await page.getByTestId('send-collab').innerText();
     const resetDisabled = await send.isDisabled();
     await context.close();
-    return emailTxt === 'bearcubzmusic@gmail.com' && collabTxt === 'CLIMBING TREES' && before && !after && setiaEmail === 'setiahaven@gmail.com' && setiaCollab === 'WONKY LIQUID DREAMS' && resetDisabled;
+    return emailTxt === plain.email && collabTxt === plain.collaborationTitle && before && !after && nextEmail === gated.email && nextCollab === gated.collaborationTitle && resetDisabled;
   });
   await check('Command Center: a failed send is reported as an error, never as "Email sent" (dev lacks the production collaboration, rejected before any mail)', async () => {
     const { context, page } = await open(adminSession, '/admin?tab=invitations');
@@ -192,10 +196,11 @@ try {
     return heading && !overflow && inChamber;
   });
 
-  // ---- Setia's revised proposal: the exact production PDF, rendered by the real Proposal Chamber ----
-  const REVISED_PDF = `${homedir()}/Desktop/Portal Asset images/Artist collaboration proposals/SETIA SAINT HAVEN/WONKY_LIQUID_DREAMS_Revised_Vocal_Collaboration_Proposal.pdf`;
+  // ---- A revised two-page proposal, rendered by the real Proposal Chamber ----
+  // K16W_REVISED_PDF: a local two-page PDF kept outside the repository.
+  const REVISED_PDF = process.env.K16W_REVISED_PDF ?? `${homedir()}/.k16w-no-revised-proposal`;
   if (!existsSync(REVISED_PDF)) {
-    console.log('SKIP revised-proposal render check (local copy of the production PDF not found)');
+    console.log('SKIP revised-proposal render check (set K16W_REVISED_PDF)');
   } else {
     const pdfBytes = readFileSync(REVISED_PDF);
     const bearer = `Bearer ${adminSession.access_token}`;
@@ -206,9 +211,9 @@ try {
     await fetch(up.body.uploadUrl, { method: 'PUT', headers: { 'Content-Type': 'application/pdf' }, body: pdfBytes });
     await callEdgeFunction(U, A, 'portal-admin-confirm-upload', { authHeader: bearer, body: { assetId: up.body.assetId } });
     await callEdgeFunction(U, A, 'portal-admin-review-asset', { authHeader: bearer, body: { assetId: up.body.assetId, decision: 'approve' } });
-    await check('revised proposal (exact production PDF): scanned, security-approved and ready before the artist can see it', async () => {
+    await check('revised proposal: scanned, security-approved and ready before the artist can see it', async () => {
       const { data } = await admin.from('collaboration_assets').select('security_status, security_review_status, upload_status, file_sha256').eq('id', up.body.assetId).single();
-      return data.security_status === 'clean' && data.security_review_status === 'approved' && data.upload_status === 'ready' && data.file_sha256.startsWith('3f5c11ee');
+      return data.security_status === 'clean' && data.security_review_status === 'approved' && data.upload_status === 'ready' && data.file_sha256 !== gated.supersededProposalSha256;
     });
     await check('revised proposal: opens in the Proposal Chamber and BOTH pages render', async () => {
       const fresh = await signInForBrowser(anon, email, PASSWORD);
@@ -225,22 +230,23 @@ try {
     });
   }
 
-  // ---- Setia's invitation eligibility is computed from REAL asset records (not a static note) ----
-  const WLD_ID = 'c297d5be-14d9-4f2b-93e2-a184e1ed2b83';
-  const existingWld = await admin.from('collaborations').select('id').eq('id', WLD_ID).maybeSingle();
-  if (existingWld.data) {
-    console.log('SKIP proposal-gate panel checks (dev unexpectedly already has the production WONKY LIQUID DREAMS id)');
+  // ---- A gated recipient's eligibility is computed from REAL asset records (not a static note) ----
+  const gateId = gated.collaborationId;
+  const existingGate = await admin.from('collaborations').select('id').eq('id', gateId).maybeSingle();
+  if (existingGate.data) {
+    console.log('SKIP proposal-gate panel checks (dev already has a collaboration with the gated recipient’s id)');
   } else {
-    await admin.from('collaborations').insert({ id: WLD_ID, title: 'WONKY LIQUID DREAMS (dev gate fixture)', artist_display_name: 'K16W-GATE', created_by: adminSession.user.id, status: 'draft' });
+    const inserted = await admin.from('collaborations').insert({ id: gateId, title: 'K16W gate fixture', artist_display_name: 'K16W-GATE', created_by: adminSession.user.id, status: 'draft' });
+    createdGateCollaboration = !inserted.error;
     const openPanel = async () => {
       const o = await open(adminSession, '/admin?tab=invitations');
       await o.page.getByRole('button', { name: /Invitations/ }).first().click().catch(() => {});
       await o.page.waitForTimeout(800);
       return o;
     };
-    await check('proposal gate: Setia is shown as BLOCKED with the real reason while no revised proposal exists, and Send stays disabled', async () => {
+    await check('proposal gate: the gated recipient is shown as BLOCKED with the real reason while no revised proposal exists, and Send stays disabled', async () => {
       const { context, page } = await openPanel();
-      await page.locator('#send-artist').selectOption({ index: 1 });
+      await page.locator('#send-artist').selectOption(gated.key);
       await page.getByTestId('proposal-gate').waitFor({ state: 'visible', timeout: 15000 });
       const msg = await page.getByTestId('proposal-gate').innerText();
       const checkbox = page.getByLabel(/I confirm this email address/);
@@ -249,12 +255,14 @@ try {
       await context.close();
       return /Blocked/i.test(msg) && boxDisabled && sendDisabled;
     });
-    await check('proposal gate: the BACKEND agrees and refuses Setia\'s send (rejected before any email is requested)', async () => {
-      const r = await callEdgeFunction(U, A, 'portal-admin-send-invitation', { authHeader: `Bearer ${adminSession.access_token}`, body: { email: 'setiahaven@gmail.com', collaborationId: WLD_ID } });
+    await check('proposal gate: the BACKEND agrees and refuses the gated send (rejected before any email is requested)', async () => {
+      const r = await callEdgeFunction(U, A, 'portal-admin-send-invitation', { authHeader: `Bearer ${adminSession.access_token}`, body: { recipientKey: gated.key } });
       return r.status === 409 && r.body.error === 'REVISED_PROPOSAL_NOT_READY';
     });
-    await check('proposal gate: BEλR CUBZ is never subject to the proposal gate', async () => {
+    await check('proposal gate: a recipient without the condition is never subject to it', async () => {
       const { context, page } = await openPanel();
+      await page.locator('#send-artist').selectOption(plain.key);
+      await page.waitForTimeout(800);
       const gateCount = await page.getByTestId('proposal-gate').count();
       await context.close();
       return gateCount === 0;
@@ -264,14 +272,14 @@ try {
       const bearer2 = `Bearer ${adminSession.access_token}`;
       const up2 = await callEdgeFunction(U, A, 'portal-admin-request-upload-url', {
         authHeader: bearer2,
-        body: { collaborationId: WLD_ID, assetType: 'proposal_pdf', mimeType: 'application/pdf', fileSizeBytes: pdfBytes2.length, displayLabel: 'Revised vocal collaboration proposal' },
+        body: { collaborationId: gateId, assetType: 'proposal_pdf', mimeType: 'application/pdf', fileSizeBytes: pdfBytes2.length, displayLabel: 'Revised vocal collaboration proposal' },
       });
       await fetch(up2.body.uploadUrl, { method: 'PUT', headers: { 'Content-Type': 'application/pdf' }, body: pdfBytes2 });
       await callEdgeFunction(U, A, 'portal-admin-confirm-upload', { authHeader: bearer2, body: { assetId: up2.body.assetId } });
       await callEdgeFunction(U, A, 'portal-admin-review-asset', { authHeader: bearer2, body: { assetId: up2.body.assetId, decision: 'approve' } });
-      await check('proposal gate: once the exact production proposal is active, scanned clean and security-approved, Setia becomes ELIGIBLE (Send offered after confirmation; NOT clicked)', async () => {
+      await check('proposal gate: once a revised proposal is active, scanned clean and security-approved, the gated recipient becomes ELIGIBLE (Send offered after confirmation; NOT clicked)', async () => {
         const { context, page } = await openPanel();
-        await page.locator('#send-artist').selectOption({ index: 1 });
+        await page.locator('#send-artist').selectOption(gated.key);
         await page.getByTestId('proposal-gate').waitFor({ state: 'visible', timeout: 15000 });
         const msg = await page.getByTestId('proposal-gate').innerText();
         const checkbox = page.getByLabel(/I confirm this email address/);
@@ -281,7 +289,7 @@ try {
         const emailTxt = await page.getByTestId('send-email').innerText();
         const collabTxt = await page.getByTestId('send-collab').innerText();
         await context.close();
-        return /verified/i.test(msg) && !/Blocked/i.test(msg) && enabledBox && sendEnabled && emailTxt === 'setiahaven@gmail.com' && collabTxt === 'WONKY LIQUID DREAMS';
+        return /verified/i.test(msg) && !/Blocked/i.test(msg) && enabledBox && sendEnabled && emailTxt === gated.email && collabTxt === gated.collaborationTitle;
       });
     }
   }
@@ -308,9 +316,11 @@ try {
 } finally {
   await browser.close();
   await admin.from('artist_invitations').delete().ilike('email', '%k16w-%');
-  await admin.from('collaboration_assets').delete().in('collaboration_id', [collabId, otherCollabId, 'c297d5be-14d9-4f2b-93e2-a184e1ed2b83']);
+  // Only what this run created: never a collaboration that was already there.
+  const made = [collabId, otherCollabId, ...(createdGateCollaboration ? [gated.collaborationId] : [])];
+  await admin.from('collaboration_assets').delete().in('collaboration_id', made);
   await admin.from('collaboration_members').delete().in('collaboration_id', [collabId, otherCollabId]);
-  await admin.from('collaborations').delete().in('id', [collabId, otherCollabId, 'c297d5be-14d9-4f2b-93e2-a184e1ed2b83']);
+  await admin.from('collaborations').delete().in('id', made);
   if (uid) await admin.auth.admin.deleteUser(uid);
 }
 summary('Signal Portal browser suite (Invitation Phase 01 — Send Invitation panel + invited-artist journey)');
