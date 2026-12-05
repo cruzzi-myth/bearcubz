@@ -9,6 +9,7 @@ import { CollaborationBriefingModal } from '../components/CollaborationBriefingM
 import { ChamberNav } from '../components/ChamberNav';
 import { PortalEmptyState } from '../components/PortalEmptyState';
 import { PortalHost } from '../features/portal-host/PortalHost';
+import { SignalControlEntry } from '../features/signal-control/auth/SignalControlEntry';
 import { portalAsset } from '../lib/assetPath';
 import './dashboard-page.css';
 
@@ -97,6 +98,8 @@ export function DashboardPage() {
                 : 'Welcome.'}
           </h1>
         </section>
+
+        <SignalControlEntry />
 
         <section className="sp-dash__section" aria-labelledby="collabs-h">
           <div className="sp-dash__section-head">

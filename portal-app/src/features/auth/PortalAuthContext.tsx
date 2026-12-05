@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from '../../services/supabaseClient';
 import { classifyAuthorization } from './portalAuthorization';
@@ -30,6 +30,8 @@ interface PortalAuthState {
   authorization: PortalAuthorization;
   isAdmin: boolean;
   session: Session | null;
+  /** True once THIS page load has held a session. A visitor who was signed in and is now signed out (explicit sign-out, expiry) did not "bounce off the wall". */
+  hadSession: boolean;
   signOut: () => Promise<void>;
   /** Re-runs invitation acceptance + the membership/admin check (used by the error state's retry). */
   retry: () => void;
@@ -43,92 +45,101 @@ export function PortalAuthProvider({ children }: { children: ReactNode }) {
   const [isAdmin, setIsAdmin] = useState(false);
   const [session, setSession] = useState<Session | null>(null);
   const [attempt, setAttempt] = useState(0);
+  // Which user the current authorization answer belongs to, and which resolution run is the newest. A run whose
+  // generation is no longer current never writes state, so a slow older check can't overwrite a newer, correct one.
+  const resolvedUserRef = useRef<string | null>(null);
+  const generationRef = useRef(0);
+  const resolvingUserRef = useRef<string | null>(null);
+  const hadSessionRef = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
 
-    async function resolveAuthorization() {
-      // Step 1: attempt to accept a pending invitation, if one exists
-      // for this email. Expected to fail with NOT_ELIGIBLE for a
-      // returning artist who already accepted theirs — that failure
-      // is normal and is NOT treated as "not authorized" below.
-      // Accepting and being authorized are different questions;
-      // conflating them would lock out every onboarded artist on
-      // their second visit. If the RPC itself doesn't exist yet
-      // (migrations not applied), that's handled in step 2's check,
-      // not here.
-      const accepted = await supabase.rpc('accept_artist_invitation');
-      if (cancelled) return;
-      // NOT_ELIGIBLE (no pending invitation — every returning artist)
-      // and NOT_AUTHENTICATED are normal here. A missing RPC is handled
-      // by the backend-unavailable classification below. Anything else
-      // (network, server error) means acceptance may not have happened:
-      // surface an error with a retry — never a success/empty state.
-      if (accepted.error) {
-        const msg = accepted.error.message ?? '';
-        const expected = msg.includes('NOT_ELIGIBLE') || msg.includes('NOT_AUTHENTICATED') || isBackendUnavailableError(accepted.error);
-        if (!expected) {
-          setAuthorization('error');
-          return;
+    async function resolveAuthorization(userId: string) {
+      const generation = ++generationRef.current;
+      resolvingUserRef.current = userId;
+      const current = () => !cancelled && generation === generationRef.current;
+      // A check that never answers must end in a retryable error, never an endless "Establishing signal…".
+      const watchdog = window.setTimeout(() => {
+        if (current()) setAuthorization((now) => (now === 'checking' ? 'error' : now));
+      }, 20_000);
+      try {
+        // Step 1: attempt to accept a pending invitation, if one exists for this email. NOT_ELIGIBLE (no pending
+        // invitation — every returning artist) and NOT_AUTHENTICATED are normal; accepting and being authorized are
+        // different questions. A missing RPC is handled by the backend-unavailable classification below. Anything
+        // else (network, server error) means acceptance may not have happened: surface an error with a retry.
+        const accepted = await supabase.rpc('accept_artist_invitation');
+        if (!current()) return;
+        if (accepted.error) {
+          const msg = accepted.error.message ?? '';
+          const expected = msg.includes('NOT_ELIGIBLE') || msg.includes('NOT_AUTHENTICATED') || isBackendUnavailableError(accepted.error);
+          if (!expected) {
+            setAuthorization('error');
+            return;
+          }
         }
+
+        // Step 2: this user's OWN membership rows, unfiltered by status (RLS scopes to auth.uid()), so a revoked member
+        // can see that they once had access and the UI can explain it instead of showing "never invited".
+        const [memberships, adminCheck] = await Promise.all([
+          supabase.from('collaboration_members').select('status'),
+          supabase.rpc('is_portal_admin'),
+        ]);
+        if (!current()) return;
+
+        const adminStatus = adminCheck.data === true;
+        const result = classifyAuthorization({
+          membershipsError: memberships.error,
+          adminCheckError: adminCheck.error,
+          adminStatus,
+          memberships: memberships.data ?? [],
+        });
+        if (result !== 'backend-unavailable' && result !== 'error') setIsAdmin(adminStatus);
+        resolvedUserRef.current = result === 'error' || result === 'backend-unavailable' ? null : userId;
+        setAuthorization(result);
+      } catch {
+        if (current()) setAuthorization('error');
+      } finally {
+        window.clearTimeout(watchdog);
+        if (generation === generationRef.current) resolvingUserRef.current = null;
       }
+    }
 
-      // Step 2: read this user's OWN membership rows, unfiltered by
-      // status — RLS scopes this to auth.uid() regardless, and
-      // (unlike every other table here) this policy deliberately
-      // doesn't filter by status, specifically so a revoked member
-      // can still see that they once had access, and the UI can
-      // explain that rather than showing the generic "never
-      // invited" message.
-      const [memberships, adminCheck] = await Promise.all([
-        supabase.from('collaboration_members').select('status'),
-        supabase.rpc('is_portal_admin'),
-      ]);
-      if (cancelled) return;
-
-      // Classification itself lives in portalAuthorization.ts as a pure
-      // function so it can be unit-tested directly — see
-      // tests/security/portalAuthorization.test.mjs. Behavior here must
-      // stay identical to that extraction.
-      const adminStatus = adminCheck.data === true;
-      const result = classifyAuthorization({
-        membershipsError: memberships.error,
-        adminCheckError: adminCheck.error,
-        adminStatus,
-        memberships: memberships.data ?? [],
-      });
-
-      // isAdmin only reflects a successfully-resolved check — on
-      // 'backend-unavailable'/'error' adminCheck.data isn't trustworthy,
-      // so isAdmin is left as whatever it already was (unchanged from
-      // the pre-extraction behavior).
-      if (result !== 'backend-unavailable' && result !== 'error') {
-        setIsAdmin(adminStatus);
+    function apply(event: string, nextSession: Session | null) {
+      if (nextSession) hadSessionRef.current = true;
+      setSession(nextSession);
+      setStatus(nextSession ? 'signed-in' : 'signed-out');
+      if (!nextSession) {
+        // Clears on sign-out — no Portal-specific state survives it.
+        generationRef.current += 1;
+        resolvedUserRef.current = null;
+        resolvingUserRef.current = null;
+        setAuthorization('not-authorized');
+        setIsAdmin(false);
+        return;
       }
-      setAuthorization(result);
+      // Token refreshes, profile updates and the SIGNED_IN that supabase-js re-emits when a tab regains focus do not
+      // change who the user is. Re-checking on them would blank the whole workspace (and any upload in progress) behind
+      // a loading screen every time the tab is refocused or a token rotates. Only a different user, or a user whose
+      // last check did not reach a final answer, is re-resolved.
+      if (resolvingUserRef.current === nextSession.user.id) return; // this user's check is already in flight
+      const sameResolvedUser = resolvedUserRef.current === nextSession.user.id;
+      if (sameResolvedUser && (event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED' || event === 'SIGNED_IN' || event === 'INITIAL_SESSION')) return;
+      setAuthorization('checking');
+      void resolveAuthorization(nextSession.user.id);
     }
 
     supabase.auth.getSession().then(({ data }) => {
       if (cancelled) return;
-      setSession(data.session);
-      setStatus(data.session ? 'signed-in' : 'signed-out');
-      if (data.session) resolveAuthorization();
-      else setAuthorization('not-authorized');
+      apply('INITIAL_SESSION', data.session);
     });
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, nextSession) => {
-      setSession(nextSession);
-      setStatus(nextSession ? 'signed-in' : 'signed-out');
-      if (nextSession) {
-        setAuthorization('checking');
-        resolveAuthorization();
-      } else {
-        // Clears on sign-out — no Portal-specific state survives it.
-        setAuthorization('not-authorized');
-        setIsAdmin(false);
-      }
+    } = supabase.auth.onAuthStateChange((event, nextSession) => {
+      // Deferred: supabase-js holds an internal lock while it invokes this callback, and calling back into the client
+      // (the RPC/queries in resolveAuthorization) from inside it can deadlock.
+      window.setTimeout(() => { if (!cancelled) apply(event, nextSession); }, 0);
     });
 
     return () => {
@@ -143,6 +154,7 @@ export function PortalAuthProvider({ children }: { children: ReactNode }) {
       authorization,
       isAdmin,
       session,
+      hadSession: hadSessionRef.current,
       async signOut() {
         // End the session everywhere; if the server call fails (offline, expired
         // token) still end it locally, then CONFIRM no session remains.
@@ -156,6 +168,8 @@ export function PortalAuthProvider({ children }: { children: ReactNode }) {
         if (data.session) await supabase.auth.signOut({ scope: 'local' }).catch(() => undefined);
       },
       retry() {
+        resolvedUserRef.current = null;
+        resolvingUserRef.current = null;
         setAuthorization('checking');
         setAttempt((n) => n + 1);
       },

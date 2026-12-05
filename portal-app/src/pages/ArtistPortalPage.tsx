@@ -8,7 +8,9 @@ import { ChamberNav } from '../components/ChamberNav';
 import { AdminControlsOverlay } from '../components/AdminControlsOverlay';
 import { PrivateCoverArt } from '../components/PrivateCoverArt';
 import { PortalEmptyState } from '../components/PortalEmptyState';
+import { ArtistPasskeyPanel } from '../features/auth/ArtistPasskeyPanel';
 import { PortalHost } from '../features/portal-host/PortalHost';
+import { SignalControlEntry } from '../features/signal-control/auth/SignalControlEntry';
 import { portalAsset } from '../lib/assetPath';
 import '../pages/dashboard-page.css';
 import './artist-portal-page.css';
@@ -99,6 +101,9 @@ export function ArtistPortalPage() {
           </p>
         )}
 
+        {/* Appears only for artists who were also explicitly authorized as performance operators. */}
+        {!isAdmin && <SignalControlEntry />}
+
         <section className="sp-dash__section" aria-labelledby="artist-project-h">
           <h2 id="artist-project-h">Select a Collaboration</h2>
           {data.kind === 'loading' && <PortalEmptyState message="Loading your authorized collaborations…" showReturnLink={false} />}
@@ -153,6 +158,7 @@ export function ArtistPortalPage() {
             </div>
           </section>
         )}
+        {!isAdmin && <ArtistPasskeyPanel />}
       </main>
 
       <PortalHost />

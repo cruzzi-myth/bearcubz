@@ -17,9 +17,9 @@ export function classifyWebAuthnError(err: unknown): PasskeyOutcome {
 
 export const PASSKEY_MESSAGES = {
   prompt: 'Waiting for your passkey… confirm with Touch ID, Face ID or your security key.',
-  cancelled: 'Passkey sign-in was cancelled or no passkey was available on this device.',
-  unsupported: 'This browser or device cannot use passkeys.',
-  failed: "We couldn't verify that passkey. Nothing was changed.",
+  cancelled: "No passkey was used — it was cancelled, or this device has none saved. That's fine: you don't need a passkey to sign in. Use the email sign-in link below.",
+  unsupported: 'This browser or device cannot use passkeys. Use the email sign-in link instead.',
+  failed: "We couldn't verify that passkey. Nothing was changed, and you can still sign in with an email link.",
   rateLimited: 'Too many attempts. Please wait a few minutes, or use the email sign-in link.',
   network: "We couldn't reach Signal Portal. Check your connection and try again.",
   registered: 'PASSKEY REGISTERED // SECURE ACCESS ENABLED',

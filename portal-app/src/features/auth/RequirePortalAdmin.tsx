@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Navigate } from 'react-router-dom';
 import { usePortalAuth } from './PortalAuthContext';
 import { PortalEmptyState } from '../../components/PortalEmptyState';
+import { AuthWallLoading } from './RequirePortalAuth';
 
 /**
  * Gates /portal/admin specifically. isAdmin comes from is_portal_admin(),
@@ -9,14 +10,10 @@ import { PortalEmptyState } from '../../components/PortalEmptyState';
  * anywhere in this app for this to trust instead.
  */
 export function RequirePortalAdmin({ children }: { children: ReactNode }) {
-  const { status, authorization, isAdmin } = usePortalAuth();
+  const { status, authorization, isAdmin, retry } = usePortalAuth();
 
   if (status === 'loading' || (status === 'signed-in' && authorization === 'checking')) {
-    return (
-      <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--sp-ink-soft)' }}>
-        Establishing signal…
-      </div>
-    );
+    return <AuthWallLoading signedIn={status === 'signed-in'} retry={retry} />;
   }
 
   // Signed out: back to the public entrance. (A signed-in NON-admin is handled

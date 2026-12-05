@@ -10,6 +10,7 @@ import { FeedbackTab } from '../features/admin/components/FeedbackTab';
 import { AttachmentsTab } from '../features/admin/components/AttachmentsTab';
 import { AuditTab } from '../features/admin/components/AuditTab';
 import { SettingsTab } from '../features/admin/components/SettingsTab';
+import { SignalControlPermissionsTab } from '../features/signal-control/auth/SignalControlPermissionsTab';
 
 // Reaching this component at all already required RequirePortalAdmin
 // to confirm is_portal_admin() server-side — nothing in here, or in
@@ -46,6 +47,7 @@ export function AdminPage() {
       {tab === 'attachments' && <AttachmentsTab />}
       {tab === 'audit' && <AuditTab />}
       {tab === 'settings' && <SettingsTab />}
+      {tab === 'signal-control' && <SignalControlPermissionsTab />}
     </AdminLayout>
   );
 }

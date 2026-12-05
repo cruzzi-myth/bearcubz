@@ -5,7 +5,9 @@ import { supabase } from '../services/supabaseClient';
 import { usePortalAuth } from '../features/auth/PortalAuthContext';
 import { signInWithPasskey } from '../features/auth/passkeyClient';
 import { PASSKEY_MESSAGES } from '../features/auth/passkeyErrors';
-import { decideAccessAction, cooldownRemainingSeconds, ACCESS_MESSAGES, REQUEST_TIMEOUT_MS, SESSION_CHECK_TIMEOUT_MS } from '../features/auth/accessDecision';
+import { parseAuthLinkFailure, parseTokenHashReturn, isSignInReturn, consumeReturnTo, storageUsable } from '../features/auth/authLinkErrors';
+import { decideAccessAction, signInDestination, cooldownRemainingSeconds, ACCESS_MESSAGES, REQUEST_TIMEOUT_MS, SESSION_CHECK_TIMEOUT_MS, type SignalControlAnswer } from '../features/auth/accessDecision';
+import { useSignalControlAccess } from '../features/signal-control/auth/useSignalControlAccess';
 import { useDashboardData } from '../hooks/useDashboardData';
 import { resolveQuickAction, resolveForCollaboration } from '../features/portal-host/portalHostActions';
 import type { HostCollaboration, ProjectChoice, QuickActionId } from '../features/portal-host/portalHostTypes';
@@ -23,6 +25,7 @@ import './entrance-page.css';
 type RequestState =
   | { kind: 'idle' }
   | { kind: 'invalid'; message: string }
+  | { kind: 'confirm-link' }
   | { kind: 'sending' }
   | { kind: 'checking-session' }
   | { kind: 'passkey-prompt' }
@@ -125,16 +128,25 @@ export function EntrancePage() {
   // component's very first render — before anything (including
   // supabase-js's own listener) has a chance to consume and clear the
   // hash — is what makes the distinction reliable.
-  const cameFromMagicLinkRef = useRef(window.location.hash.includes('access_token='));
+  const cameFromMagicLinkRef = useRef(isSignInReturn(window.location.hash, window.location.search));
+  // The server's answer on Signal Control, which does not depend on artist workspace membership.
+  const signalControlState = useSignalControlAccess().state;
+  const signalControl: SignalControlAnswer = signalControlState === 'allowed' ? 'allowed' : signalControlState === 'checking' ? 'checking' : 'other';
   useEffect(() => {
     // Wait for the invitation-acceptance + membership check to finish
     // ('checking' → final) before redirecting, so an invited artist is
     // never sent to an empty, pre-membership workspace. Artists land in
     // their Artist Portal; administrators keep the Dashboard hub.
     if (cameFromMagicLinkRef.current && authStatus === 'signed-in' && authorization !== 'checking') {
-      navigate(isAdmin ? '/dashboard' : '/artist', { replace: true });
+      if (authorization !== 'authorized' && signalControl === 'checking') return;
+      cameFromMagicLinkRef.current = false;
+      // An authorized visitor continues to where they were headed (a remembered, allow-listed in-app path), else to
+      // their home. An operator with no workspace goes to Signal Control. Anyone else is NOT sent onward: the wall
+      // explains why (access pending / revoked).
+      const remembered = authorization === 'authorized' || signalControl === 'allowed' ? consumeReturnTo() : null;
+      navigate(signInDestination({ authorization, isAdmin, signalControl: signalControl === 'allowed', remembered }), { replace: true });
     }
-  }, [authStatus, authorization, isAdmin, navigate]);
+  }, [authStatus, authorization, isAdmin, signalControl, navigate]);
 
   const collaborations: HostCollaboration[] =
     dashboard.kind === 'ready' ? dashboard.collaborations.map((c) => ({ id: c.id, title: c.title, availableAssetTypes: c.availableAssetTypes })) : [];
@@ -153,15 +165,57 @@ export function EntrancePage() {
   // and clears it from the URL afterward so a refresh doesn't
   // re-trigger the same message.
   useEffect(() => {
-    const hash = window.location.hash.startsWith('#') ? window.location.hash.slice(1) : window.location.hash;
-    if (!hash) return;
-    const params = new URLSearchParams(hash);
-    const errorDescription = params.get('error_description');
-    if (errorDescription) {
-      setState({ kind: 'invalid', message: `${errorDescription} Please request a new sign-in link below.` });
-      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    const failure = parseAuthLinkFailure(window.location.hash, window.location.search);
+    if (failure) {
+      // Never echo provider text: a classified, actionable message only. The URL is cleaned so a refresh doesn't repeat it.
+      setState({ kind: 'invalid', message: failure.message });
+      window.history.replaceState(null, '', window.location.pathname);
+      return;
+    }
+    // A sign-in link arrived but the browser cannot keep a session (some in-app e-mail browsers / private modes block
+    // storage). Say so instead of looping on the entrance with no explanation.
+    if (isSignInReturn(window.location.hash, window.location.search) && !storageUsable()) {
+      setState({
+        kind: 'network-error',
+        message: 'This browser is blocking the storage Signal Portal needs to keep you signed in. Open the link in Safari or Chrome (use “Open in browser” in your mail app).',
+      });
     }
   }, []);
+
+  // Click-through sign-in: the e-mail points here with ?token_hash=…; nothing is verified (so nothing can be spent by a mail
+  // scanner's GET) until the person presses Continue. The token is captured synchronously above and removed from the URL.
+  const tokenHashRef = useRef(parseTokenHashReturn(window.location.hash, window.location.search));
+  useEffect(() => {
+    if (!tokenHashRef.current) return;
+    window.history.replaceState(null, '', window.location.pathname);
+    if (storageUsable()) setState({ kind: 'confirm-link' });
+    else {
+      tokenHashRef.current = null;
+      setState({ kind: 'network-error', message: 'This browser is blocking the storage Signal Portal needs to keep you signed in. Open the link in Safari or Chrome (use “Open in browser” in your mail app).' });
+    }
+  }, []);
+
+  async function confirmSignInLink() {
+    const pending = tokenHashRef.current;
+    if (!pending || busyRef.current) return;
+    busyRef.current = true;
+    setState({ kind: 'checking-session' });
+    try {
+      const { error } = await supabase.auth.verifyOtp({ token_hash: pending.tokenHash, type: pending.type });
+      tokenHashRef.current = null; // one-time: never retried with the same value
+      if (error) {
+        // Same classified, non-echoing copy as an expired link in the URL (e.g. already used, superseded, or too old).
+        setState({ kind: 'invalid', message: parseAuthLinkFailure('#error=access_denied&error_code=otp_expired')?.message ?? 'This sign-in link is no longer valid.' });
+        return;
+      }
+      // Success: supabase-js stores the session and PortalAuthContext authorizes it; the effect above then routes onward.
+      // The "checking" message stays up until it does, so the entrance never looks as if nothing happened.
+    } catch {
+      setState({ kind: 'network-error', message: 'We could not reach Signal Portal. Check your connection, then press Continue again.' });
+    } finally {
+      busyRef.current = false;
+    }
+  }
 
   // ONE handler for both the ACCESS PORTAL button and the fingerprint button
   // (both are submit buttons of the same form). The fingerprint is a visual
@@ -190,7 +244,7 @@ export function EntrancePage() {
   // the routing as soon as the backend answers (never from the session alone).
   useEffect(() => {
     if (!waitingForSession) return;
-    const decision = decideAccessAction({ authStatus, authorization, isAdmin });
+    const decision = decideAccessAction({ authStatus, authorization, isAdmin, signalControl });
     if (decision.kind === 'wait') return;
     if (decision.kind === 'request-link') {
       setWaitingForSession(false);
@@ -199,7 +253,7 @@ export function EntrancePage() {
     }
     applyDecision(decision);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [waitingForSession, authStatus, authorization, isAdmin]);
+  }, [waitingForSession, authStatus, authorization, isAdmin, signalControl]);
 
   // ...and never wait forever.
   useEffect(() => {
@@ -213,7 +267,7 @@ export function EntrancePage() {
 
   /** Existing-session handling shared by BOTH buttons. Returns true when it handled the click. */
   function handleExistingSession(): boolean {
-    const decision = decideAccessAction({ authStatus, authorization, isAdmin });
+    const decision = decideAccessAction({ authStatus, authorization, isAdmin, signalControl });
     if (decision.kind === 'wait') {
       setState({ kind: 'checking-session' });
       setWaitingForSession(true);
@@ -471,7 +525,41 @@ export function EntrancePage() {
         ))}
       </div>
 
-      <div className="sp-entrance-v2__status-dock" role="status" aria-live="polite">
+      {/* The one thing a person arriving from a sign-in link has to do, so it sits over the artwork in the middle of
+          the window. The status area below the artwork starts off-screen on a landscape display. */}
+      {state.kind === 'confirm-link' && (
+        <div className="sp-entrance-v2__confirm" data-testid="confirm-sign-in-link">
+          <div className="sp-entrance-v2__confirm-card" role="dialog" aria-labelledby="confirm-link-title" aria-describedby="confirm-link-text">
+            <h2 id="confirm-link-title">One more step to sign in</h2>
+            <p id="confirm-link-text">Your sign-in link is ready. Press Continue to enter Signal Portal.</p>
+            <div className="sp-entrance-v2__choice-buttons">
+              <button type="button" autoFocus onClick={() => void confirmSignInLink()} data-testid="confirm-sign-in-link-button">
+                Continue to Signal Portal
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Replies to a sign-in attempt (sent, refused, failed) stay in view. Everything else keeps its place under the artwork. */}
+      <div
+        className={`sp-entrance-v2__status-dock${state.kind !== 'idle' && state.kind !== 'confirm-link' ? ' sp-entrance-v2__status-dock--floating' : ''}`}
+        role="status"
+        aria-live="polite"
+      >
+        {state.kind === 'idle' && authStatus !== 'signed-in' && (
+          <div data-testid="entrance-signin-help">
+            <p className="sp-entrance-v2__status-msg">
+              <strong>First time here?</strong> Enter the email you were invited with and we&rsquo;ll email you a sign-in link. No passkey needed.
+              The fingerprint button is only for a passkey you have already saved on this device &mdash; you can create one after you sign in.
+            </p>
+            <div className="sp-entrance-v2__choice-buttons">
+              <button type="button" onClick={() => void requestEmailLink()} data-testid="email-signin-link">
+                Email me a sign-in link
+              </button>
+            </div>
+          </div>
+        )}
         {state.kind === 'sending' && <p className="sp-entrance-v2__status-msg">Sending your secure sign-in request…</p>}
         {state.kind === 'passkey-prompt' && (
           <p className="sp-entrance-v2__status-msg" data-testid="passkey-prompt">

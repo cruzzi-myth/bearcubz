@@ -7,15 +7,37 @@ import type { PortalAuthStatus, PortalAuthorization } from './PortalAuthContext'
 
 export type AccessDecision =
   | { kind: 'wait' }
-  | { kind: 'route'; path: '/dashboard' | '/artist' }
+  | { kind: 'route'; path: '/dashboard' | '/artist' | '/signal-control' }
   | { kind: 'denied'; message: string }
   | { kind: 'error'; message: string }
   | { kind: 'request-link' };
 
-export function decideAccessAction(input: { authStatus: PortalAuthStatus; authorization: PortalAuthorization; isAdmin: boolean }): AccessDecision {
-  const { authStatus, authorization, isAdmin } = input;
+/** The server's answer to "may this account use Signal Control?". Undefined means it was not asked. */
+export type SignalControlAnswer = 'checking' | 'allowed' | 'other';
+
+/** An account with no artist workspace can still be a Signal Control operator. */
+const withoutWorkspace = (authorization: PortalAuthorization) => authorization === 'not-authorized' || authorization === 'revoked';
+
+/**
+ * Where a visitor goes after returning from a sign-in link. A remembered page is only a request: the destination's own
+ * gate still asks the server. Someone with no workspace is sent to Signal Control only when the server allows it.
+ */
+export function signInDestination(input: { authorization: PortalAuthorization; isAdmin: boolean; signalControl: boolean; remembered: string | null }): string {
+  const { authorization, isAdmin, signalControl, remembered } = input;
+  const home = isAdmin ? '/dashboard' : '/artist';
+  if (authorization === 'authorized') return remembered && (isAdmin || remembered !== '/admin') ? remembered : home;
+  if (signalControl && withoutWorkspace(authorization)) return remembered?.startsWith('/signal-control') ? remembered : '/signal-control';
+  return home;
+}
+
+export function decideAccessAction(input: { authStatus: PortalAuthStatus; authorization: PortalAuthorization; isAdmin: boolean; signalControl?: SignalControlAnswer }): AccessDecision {
+  const { authStatus, authorization, isAdmin, signalControl } = input;
   if (authStatus === 'loading') return { kind: 'wait' };
   if (authStatus === 'signed-out') return { kind: 'request-link' };
+  if (withoutWorkspace(authorization)) {
+    if (signalControl === 'checking') return { kind: 'wait' };
+    if (signalControl === 'allowed') return { kind: 'route', path: '/signal-control' };
+  }
 
   // Signed in: the session must be verified server-side before we route anywhere.
   switch (authorization) {

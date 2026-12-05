@@ -43,7 +43,8 @@ export function SignalInbox() {
   const location = useLocation();
   const inbox = useSignalInbox();
 
-  if (authStatus !== 'signed-in') return null;
+  // Never drawn over the Signal Control workstation or, above all, its projector output.
+  if (authStatus !== 'signed-in' || location.pathname.startsWith('/signal-control')) return null;
 
   const unreadCount = inbox.status === 'ready' ? inbox.unreadCount : 0;
   const isEntranceRoute = location.pathname === '/' || location.pathname === '';

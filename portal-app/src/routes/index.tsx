@@ -1,3 +1,4 @@
+import { lazy, Suspense, type ReactNode } from 'react';
 import type { RouteObject } from 'react-router-dom';
 import { EntrancePage } from '../pages/EntrancePage';
 import { DashboardPage } from '../pages/DashboardPage';
@@ -11,6 +12,14 @@ import { NotFoundPage } from '../pages/NotFoundPage';
 import { RequirePortalAuth } from '../features/auth/RequirePortalAuth';
 import { RequirePortalAdminHub } from '../features/auth/RequirePortalAdminHub';
 import { RequirePortalAdmin } from '../features/auth/RequirePortalAdmin';
+
+// Signal Control ships as its own chunk; nobody else downloads it. Its routes have their own authorization gate,
+// independent of collaboration membership (see features/signal-control/auth/RequireSignalControl).
+const SignalControlWorkstation = lazy(() => import('../features/signal-control/routes').then((m) => ({ default: m.SignalControlWorkstationRoute })));
+const SignalControlAudioSender = lazy(() => import('../features/signal-control/routes').then((m) => ({ default: m.SignalControlAudioSenderRoute })));
+const SignalControlRehearsal = lazy(() => import('../features/signal-control/routes').then((m) => ({ default: m.SignalControlRehearsalRoute })));
+const SignalControlOutput = lazy(() => import('../features/signal-control/routes').then((m) => ({ default: m.SignalControlOutputRoute })));
+const loaded = (element: ReactNode) => <Suspense fallback={<div style={{ position: 'fixed', inset: 0, background: '#000' }} />}>{element}</Suspense>;
 
 // Paths are relative to the router basename ("/portal" in production
 // — see vite.config.ts + main.tsx). Every route below the entrance is
@@ -120,5 +129,19 @@ export const portalRoutes: RouteObject[] = [
       </RequirePortalAuth>
     ),
   },
+  // One element for all four workstation tabs, so switching tabs never remounts the program output.
+  {
+    path: 'signal-control',
+    element: loaded(<SignalControlWorkstation />),
+    children: [
+      { index: true, element: null },
+      { path: 'library', element: null },
+      { path: 'sets', element: null },
+      { path: 'engine', element: null },
+    ],
+  },
+  { path: 'signal-control/output', element: loaded(<SignalControlOutput />) },
+  { path: 'signal-control/rehearsal', element: loaded(<SignalControlRehearsal />) },
+  { path: 'signal-control/audio-sender', element: loaded(<SignalControlAudioSender />) },
   { path: '*', element: <NotFoundPage /> },
 ];
