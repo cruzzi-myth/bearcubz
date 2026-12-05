@@ -8,6 +8,7 @@ import { ChamberNav } from '../components/ChamberNav';
 import { AdminControlsOverlay } from '../components/AdminControlsOverlay';
 import { PrivateCoverArt } from '../components/PrivateCoverArt';
 import { PortalEmptyState } from '../components/PortalEmptyState';
+import { ArtistPasskeyPanel } from '../features/auth/ArtistPasskeyPanel';
 import { PortalHost } from '../features/portal-host/PortalHost';
 import { portalAsset } from '../lib/assetPath';
 import '../pages/dashboard-page.css';
@@ -153,6 +154,7 @@ export function ArtistPortalPage() {
             </div>
           </section>
         )}
+        {!isAdmin && <ArtistPasskeyPanel />}
       </main>
 
       <PortalHost />
