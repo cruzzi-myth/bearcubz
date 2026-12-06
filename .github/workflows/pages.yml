@@ -41,6 +41,8 @@ jobs:
           set -euo pipefail
           bad=$(find _site -type f \( -name '*.ts' -o -name '*.tsx' -o -name '*.sql' -o -name '*.md' -o -name '*.sh' -o -name '*.toml' -o -name '*.map' -o -name '*.pem' -o -name '*.key' -o -name 'package*.json' -o -name 'deno.lock' -o -name '.*' \))
           if [ -n "$bad" ]; then echo "not allowed on the public site:"; echo "$bad"; exit 1; fi
+      - name: Verify every public application is in the artifact
+        run: sh infra/pages/verify-artifact.sh _site .
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
