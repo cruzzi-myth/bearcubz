@@ -650,3 +650,16 @@
 .sc-pictures__list li[data-status='skipped'] .sc-pictures__state, .sc-pictures__list li[data-status='cancelled'] .sc-pictures__state { color: var(--sc-faint); }
 .sc-pictures__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sc-view--drop { outline: 2px dashed var(--sc-accent, #7928ff); outline-offset: -4px; }
+
+/* Device setup (djay Link window): status plus two collapsible guides. */
+.sc-setup { display: flex; flex-direction: column; gap: 0.6em; margin-top: 0.8em; }
+.sc-setup__status dt { display: flex; align-items: center; gap: 0.45em; }
+.sc-setup__dot { width: 0.55em; height: 0.55em; border-radius: 50%; background: var(--sc-faint); flex: none; }
+.sc-setup__dot.is-ok { background: #19e6ff; box-shadow: 0 0 6px rgba(25, 230, 255, 0.8); }
+.sc-setup__dot.is-off { background: #ff4d8d; box-shadow: 0 0 6px rgba(255, 77, 141, 0.7); }
+.sc-setup__section > summary { cursor: pointer; letter-spacing: 0.12em; font-size: 0.82em; color: var(--sc-violet); padding: 0.2em 0; }
+.sc-setup__section[open] > summary { color: #19e6ff; }
+.sc-setup__section h4 { margin: 0.6em 0 0.2em; font-size: 0.8em; letter-spacing: 0.08em; text-transform: uppercase; color: var(--sc-faint); }
+.sc-setup__steps { margin: 0; padding-left: 1.3em; display: flex; flex-direction: column; gap: 0.35em; font-size: 0.88em; }
+.sc-setup__cmd { display: flex; align-items: center; gap: 0.5em; margin: 0.25em 0; }
+.sc-setup__cmd code { flex: 1; min-width: 0; overflow-x: auto; white-space: pre; padding: 0.3em 0.5em; border-radius: 4px; background: rgba(10, 8, 30, 0.85); border: 1px solid rgba(122, 130, 220, 0.3); font-size: 0.9em; user-select: all; }

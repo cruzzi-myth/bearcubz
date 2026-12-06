@@ -70,7 +70,7 @@ try {
   // 3. Start Link Helper with nothing installed/answering: after the one-minute watch it reports the helper did not start
   await page.getByTestId('link-disconnect').dispatchEvent('click'); await stopServer(); await sleep(1500);
   await page.getByTestId('link-start-helper').dispatchEvent('click');
-  check('with no helper at all it reports that the helper did not start, with install guidance', await until(async () => /did not start/.test(await text()) && /Signal Control Link/.test(await text()), 75_000, 1000), `${await text()} | state: ${await state()}`);
+  check('with no helper at all it reports that the helper did not answer, with install guidance', await until(async () => /did not answer/.test(await text()) && /Signal Control Link/.test(await text()), 75_000, 1000), `${await text()} | state: ${await state()}`);
   check('Start Link Helper is still offered afterwards', await page.getByTestId('link-start-helper').isVisible());
   // library untouched
   await page.getByRole('navigation', { name: 'Signal Control' }).getByRole('link', { name: 'Library', exact: true }).dispatchEvent('click'); await page.getByTestId('library-001').waitFor({ timeout: 60_000 }); await sleep(1500);

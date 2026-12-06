@@ -76,7 +76,7 @@ import { stateAt, normalizeShow, remapShow, parseShowFile, serializeShow, prefli
 import { newRunner, advance as advanceShow, start as startShow, restart as restartShow, next as nextCue, previous as previousCue, jump as jumpTo, pause as pauseShow, resume as resumeShow, stop as stopShow, setMode as setRunMode, setLoopCue, setLoopShow, summarize, savePosition as savePos, recover as recoverShow, dryRun as dryRunShow, type Runner, type RunMode, type Step, type Summary, type SavedPosition } from '../lib/showRunner';
 
 export type TempoSource = 'manual' | 'tap' | 'audio' | 'midi' | 'link';
-export type LinkView = { state: 'off' | 'connecting' | 'connected' | 'refused' | 'lost'; error: string | null; port: number | null; helper: string | null; policy: string | null; discovery: string | null; peers: number; tempo: number | null; phase: number | null; ageMs: number | null; launcher: 'unknown' | 'absent' | 'requested' | 'missing' | 'not-installed' | 'starting' | 'running'; auto: boolean; restarts: number };
+export type LinkView = { state: 'off' | 'connecting' | 'connected' | 'refused' | 'lost'; error: string | null; port: number | null; helper: string | null; policy: string | null; discovery: string | null; peers: number; tempo: number | null; phase: number | null; ageMs: number | null; launcher: 'unknown' | 'absent' | 'requested' | 'missing' | 'not-installed' | 'starting' | 'running'; auto: boolean; restarts: number; version: string | null };
 export type Notice = { id: number; kind: 'info' | 'warn' | 'error'; text: string };
 
 export type OutputLink = {
@@ -457,7 +457,7 @@ export class ShowController {
       display: { supported: null, enabled: false, screens: [], target: readTarget(read(DISPLAY_KEY)), present: false, windowScreen: null, note: null, askFullscreen: null },
       timing: { prefs: normalizeTiming(read(TIMING_KEY)), reason: null, phrase: null },
       shows: { library: [], activeId: null, runner: newRunner(), summary: null, problems: [], log: [], recovery: null, deferred: 0 },
-      link: { state: 'off', error: null, port: null, helper: null, policy: null, discovery: null, peers: 0, tempo: null, phase: null, ageMs: null, launcher: 'unknown', auto: false, restarts: 0 },
+      link: { state: 'off', error: null, port: null, helper: null, policy: null, discovery: null, peers: 0, tempo: null, phase: null, ageMs: null, launcher: 'unknown', auto: false, restarts: 0, version: null },
       midi: { state: 'off', error: null, ports: [], enabledPorts: Array.isArray(read<{ enabledPorts?: unknown }>(MIDI_KEY)?.enabledPorts) ? (read<{ enabledPorts: unknown[] }>(MIDI_KEY)!.enabledPorts.filter((n): n is string => typeof n === 'string').slice(0, 16)) : [], bindings: normalizeBindings(read<{ bindings?: unknown }>(MIDI_KEY)?.bindings), learn: null, last: null, guard: null, clock: null },
       modulation: { assignments: normalizeAssignments(read(MATRIX_KEY)), profiles: [...BUILTIN_PROFILES, ...((read<unknown[]>(MOD_PROFILES_KEY) ?? []).map((p) => normalizeProfile(p)).filter((p): p is ModulationProfile => p !== null))] },
       output: { state: 'closed', status: null },
@@ -582,7 +582,7 @@ export class ShowController {
   private async autoLink(): Promise<void> {
     if (this.disposed || this.snapshot.link.state === 'connected' || this.snapshot.link.state === 'connecting') return;
     const gen = this.linkGen;
-    let answer: { installed?: boolean; running?: boolean; port?: number; token?: string; restarts?: number; error?: string | null } | null = null;
+    let answer: { installed?: boolean; running?: boolean; port?: number; token?: string; restarts?: number; error?: string | null; version?: string | null } | null = null;
     try { const r = await fetch(this.handshakeUrl(), { cache: 'no-store', credentials: 'omit' }); if (r.ok && (r.headers.get('content-type') ?? '').includes('json')) answer = await r.json(); } catch { /* no launcher here */ }
     const now = this.snapshot.link.state as LinkView['state'];
     if (this.disposed || gen !== this.linkGen || now === 'connected' || now === 'connecting') return;
@@ -598,7 +598,7 @@ export class ShowController {
     }
     if (!answer.installed) { this.set({ link: { ...l, launcher: 'not-installed', auto: false } }); return; }
     if (answer.running && Number.isInteger(answer.port) && typeof answer.token === 'string') {
-      this.set({ link: { ...l, launcher: 'running', auto: true, restarts: answer.restarts ?? 0 } });
+      this.set({ link: { ...l, launcher: 'running', auto: true, restarts: answer.restarts ?? 0, version: typeof answer.version === 'string' && /^\d+\.\d+\.\d+$/.test(answer.version) ? answer.version : null } });
       this.connectLink(answer.port as number, answer.token, true); return;
     }
     this.set({ link: { ...l, launcher: 'starting', auto: true, restarts: answer.restarts ?? 0, error: answer.error ?? null } });

@@ -5,6 +5,7 @@ import type { StandbyMode } from '../lib/standby';
 import { Dialog, Slider, pad2, useShow } from './shared';
 import { OUTPUT_URL } from './Chrome';
 import { canStartHelper, linkHelperShort } from './linkHelperText';
+import { DeviceSetup } from './DeviceSetup';
 
 export type DialogName = 'settings' | 'multiview' | 'djay' | null;
 
@@ -95,6 +96,7 @@ function Djay({ onClose }: { onClose: () => void }) {
       </div>
       <p className="sc-hint">Read-only: Signal Control follows djay Pro’s tempo and bar position over Ableton Link. It never changes the DJ’s tempo or playback. If Link goes quiet the BPM holds and the source returns to manual. Manual port-and-token connection is under Performance → Sync Engine → Advanced.</p>
       <p className="sc-hint">Audio (bass, mids, highs, kicks) is separate: route djay Pro’s audio to an input on the Engine tab. Link gives timing, audio gives sound.</p>
+      <DeviceSetup />
     </Dialog>
   );
 }
