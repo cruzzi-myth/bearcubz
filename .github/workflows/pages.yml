@@ -32,7 +32,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir _site
-          for item in index.html 404.html CNAME assets events oracle package-resume passport portal signal-lost universe vote; do
+          for item in index.html 404.html CNAME assets events oracle package-resume passport portal signal-lost signal-radio universe vote; do
             test -e "$item" || { echo "missing: $item"; exit 1; }
             cp -R "$item" _site/
           done
