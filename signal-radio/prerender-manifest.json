@@ -1,65 +1,65 @@
 {
- "generatedAt": "2026-12-06T00:40:11.606Z",
+ "generatedAt": "2026-12-06T04:55:22.373Z",
  "written": [
   {
    "route": "/",
    "title": "SIGNAL RADIO — BEΛR CUBZ × THE COLLECTIVE",
-   "bytes": 48146
+   "bytes": 46989
   },
   {
    "route": "/archive",
    "title": "Transmission Archive · SIGNAL RADIO — BEΛR CUBZ × THE COLLECTIVE",
-   "bytes": 12052
+   "bytes": 12685
   },
   {
    "route": "/signal-drops",
    "title": "Signal Drops · SIGNAL RADIO — BEΛR CUBZ × THE COLLECTIVE",
-   "bytes": 17428
+   "bytes": 13226
   },
   {
    "route": "/behind-the-signal",
    "title": "Behind the Signal · SIGNAL RADIO — BEΛR CUBZ × THE COLLECTIVE",
-   "bytes": 9956
+   "bytes": 10589
   },
   {
    "route": "/submissions",
    "title": "Public Frequency 001 — Submit your pitch · SIGNAL RADIO — BEΛR CUBZ × THE COLLECTIVE",
-   "bytes": 17370
+   "bytes": 18003
   },
   {
    "route": "/liquid-hour",
    "title": "LIQUID HOUR · SIGNAL RADIO — BEΛR CUBZ × THE COLLECTIVE",
-   "bytes": 19501
+   "bytes": 20501
   },
   {
    "route": "/brotech",
    "title": "BROTECH · SIGNAL RADIO — BEΛR CUBZ × THE COLLECTIVE",
-   "bytes": 19451
+   "bytes": 20451
   },
   {
    "route": "/cyber-toxic",
    "title": "CYBER-TOXIC · SIGNAL RADIO — BEΛR CUBZ × THE COLLECTIVE",
-   "bytes": 19681
+   "bytes": 20681
   },
   {
    "route": "/moon-racer",
    "title": "MOON RACER · SIGNAL RADIO — BEΛR CUBZ × THE COLLECTIVE",
-   "bytes": 19567
+   "bytes": 20567
   },
   {
    "route": "/aaa",
    "title": "AAA · SIGNAL RADIO — BEΛR CUBZ × THE COLLECTIVE",
-   "bytes": 19352
+   "bytes": 20352
   },
   {
    "route": "/artists/bearcubz",
    "title": "BEΛR CUBZ · SIGNAL RADIO — BEΛR CUBZ × THE COLLECTIVE",
-   "bytes": 20589
+   "bytes": 16373
   },
   {
    "route": "/moon-racer-transmissions",
    "title": "Moon Racer Transmissions · SIGNAL RADIO — BEΛR CUBZ × THE COLLECTIVE",
-   "bytes": 10038
+   "bytes": 10671
   }
  ],
  "skipped": []
