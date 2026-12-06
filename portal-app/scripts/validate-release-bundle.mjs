@@ -80,6 +80,19 @@ check('/portal/ base path is present in the built index.html', /\/portal\/assets
 // regardless of configuration. The project-ref checks above are the
 // precise, correct way to confirm no development URL is embedded.
 
+// SIGNAL RADIØ Command Center (since 2026-12-05). The module's source is kept
+// outside this public repository, so a plain rebuild of portal-app would
+// silently drop the SIGNAL RADIØ admin section. Building with the module
+// linked in (the documented Portal build procedure) produces a lazily loaded
+// `commandCenter-*.js` chunk and the `signal-radio` admin tab. Fail otherwise.
+// Override only for a deliberate removal: SR_ALLOW_NO_COMMAND_CENTER=1.
+const hasCommandCenter = jsFiles.some((f) => /^commandCenter-[\w-]+\.js$/.test(f)) && bundleText.includes('signal-radio');
+check(
+  'SIGNAL RADIØ Command Center is present (build with the module linked; see the Portal build procedure)',
+  hasCommandCenter || process.env.SR_ALLOW_NO_COMMAND_CENTER === '1',
+  hasCommandCenter ? '' : 'commandCenter chunk missing: this build would remove SIGNAL RADIØ from the Admin Command Center',
+);
+
 console.log();
 if (failed) {
   console.log('Release validation: FAILED — do not deploy this build.');

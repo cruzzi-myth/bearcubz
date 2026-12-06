@@ -41,6 +41,23 @@
       loc.replace(target);
     }
   })();
+
+  // Isolated copy of the same mechanism, for SIGNAL RADIO (/signal-radio/).
+  // Independent of the Universe and Portal blocks above. Prerendered pages
+  // (home, frequencies, archive…) are real files and never reach this 404;
+  // only other deep links (e.g. an episode page) do. See
+  // signal-radio/restore-deep-link.js for the matching restore half.
+  (function () {
+    var RADIO_BASE = '/signal-radio/';
+    var loc = window.location;
+    if (loc.pathname.indexOf(RADIO_BASE) === 0) {
+      var rest = loc.pathname.slice(RADIO_BASE.length); // e.g. "episodes/x/" or ""
+      var extraParams = loc.search ? '&' + loc.search.slice(1) : '';
+      var target = RADIO_BASE + '?p=' + encodeURIComponent('/' + rest).replace(/%2F/g, '/') + extraParams + loc.hash;
+      document.documentElement.setAttribute('data-redirecting', '');
+      loc.replace(target);
+    }
+  })();
 </script>
 <style>
   body{background:#060608;color:#bbb;font-family:'Rajdhani',sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0;text-align:center;padding:24px}

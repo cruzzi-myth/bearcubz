@@ -59,6 +59,10 @@ nav.scrolled{background:rgba(6,6,8,.98);border-bottom-color:rgba(0,229,255,.25)}
 .mobile-menu{display:none;position:fixed;top:68px;left:0;right:0;background:rgba(6,6,8,.98);border-bottom:1px solid var(--border);z-index:199;padding:24px 40px;flex-direction:column;gap:20px}
 .mobile-menu a{font-family:'Rajdhani';font-weight:600;font-size:16px;letter-spacing:.2em;text-transform:uppercase;color:rgba(255,255,255,.6);text-decoration:none}
 .mobile-menu.open{display:flex}
+/* SIGNAL RADIØ nav fit: between 769 and 1340 px the full link row cannot fit, so use the menu button and keep the cart visible. */
+@media(min-width:769px) and (max-width:1340px){.nav-links{margin-left:auto;margin-right:20px}.nav-links>li:not(:last-child){display:none}.hamburger{display:flex}}
+@media(min-width:1341px){.mobile-menu.open{display:none}}
+.hamburger:focus-visible{outline:2px solid var(--cyan);outline-offset:4px}
 
 /* HERO */
 #hero{position:relative;height:100vh;min-height:700px;display:flex;align-items:center;overflow:hidden}
@@ -490,6 +494,7 @@ body.pp-modal-open{overflow:hidden}
   <ul class="nav-links">
     <li><a href="#about">About</a></li>
     <li><a href="#music">Music</a></li>
+    <li><a href="/signal-radio/" aria-label="Signal Radio" style="white-space:nowrap">Signal Radiø</a></li>
     <li><a href="#events">Events</a></li>
     <li><a href="vote/">Vote</a></li>
     <li><a href="#merch">Merch</a></li>
@@ -499,13 +504,14 @@ body.pp-modal-open{overflow:hidden}
     <li><a href="https://cruzzi-myth.github.io/The-Collective/" target="_blank" class="nav-collective">← The Collective</a></li>
     <li><button class="nav-cart" onclick="openCart()">🛒 CART <span class="cart-badge" id="navCartBadge">0</span></button></li>
   </ul>
-  <div class="hamburger" id="hamburger" onclick="toggleMobile()">
+  <div class="hamburger" id="hamburger" role="button" tabindex="0" aria-label="Menu" aria-controls="mobileMenu" aria-expanded="false" onclick="toggleMobile()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleMobile()}">
     <span></span><span></span><span></span>
   </div>
 </nav>
 <div class="mobile-menu" id="mobileMenu">
   <a href="#about" onclick="toggleMobile()">About</a>
   <a href="#music" onclick="toggleMobile()">Music</a>
+  <a href="/signal-radio/" aria-label="Signal Radio">Signal Radiø</a>
   <a href="#events" onclick="toggleMobile()">Events</a>
   <a href="vote/" onclick="toggleMobile()">Vote</a>
   <a href="#merch" onclick="toggleMobile()">Merch</a>
@@ -731,6 +737,7 @@ body.pp-modal-open{overflow:hidden}
       <div class="footer-links">
         <a href="#about">About</a>
         <a href="#music">Music</a>
+        <a href="/signal-radio/" aria-label="Signal Radio">Signal Radiø</a>
         <a href="#events">Events</a>
         <a href="#merch">Merch</a>
         <a href="#gallery">Gallery</a>
@@ -826,7 +833,7 @@ document.querySelectorAll('a,button,.track-item,.merch-card,.char-card,.gallery-
 window.addEventListener('scroll',()=>document.getElementById('mainNav').classList.toggle('scrolled',window.scrollY>60));
 
 // ── MOBILE MENU ──
-function toggleMobile(){document.getElementById('mobileMenu').classList.toggle('open')}
+function toggleMobile(){var o=document.getElementById('mobileMenu').classList.toggle('open');document.getElementById('hamburger').setAttribute('aria-expanded',o?'true':'false')}
 
 // ── SCROLL REVEAL ──
 const observer=new IntersectionObserver(entries=>entries.forEach(e=>{if(e.isIntersecting){e.target.classList.add('visible');observer.unobserve(e.target)}}),{threshold:0.06});

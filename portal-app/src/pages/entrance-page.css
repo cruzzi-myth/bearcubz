@@ -497,3 +497,71 @@ button.sp-entrance-v2__nav-link {
 .sp-entrance-v2__return:focus-visible {
   color: var(--cyan, #00e5ff);
 }
+
+/* Return-to-main-site emblem, fixed top-left (mirrors the admin badge
+   top-right). The original pixels are kept (chrome, dark core, lighting);
+   its black backdrop dissolves through an elliptical mask into a soft dark
+   halo, so no rectangle or button border shows. Padding gives a ≥44 px
+   touch target without visible chrome. The glow is a filter on the anchor
+   so it follows the masked shape. */
+.sp-entrance-v2__home-emblem {
+  position: fixed;
+  top: clamp(4px, 1.4vw, 16px);
+  left: clamp(4px, 1.4vw, 16px);
+  z-index: 10;
+  display: block;
+  padding: 6px;
+  line-height: 0;
+  border-radius: 50%;
+  -webkit-tap-highlight-color: transparent;
+  /* Faint idle glow so the emblem reads against the busy hero art. */
+  filter: drop-shadow(0 0 4px rgba(0, 229, 255, 0.45));
+}
+
+.sp-entrance-v2__home-emblem img {
+  display: block;
+  height: clamp(60px, 7vw, 104px);
+  width: auto;
+  -webkit-mask-image: radial-gradient(ellipse 50% 50% at 50% 50%, #000 58%, transparent 100%);
+  mask-image: radial-gradient(ellipse 50% 50% at 50% 50%, #000 58%, transparent 100%);
+}
+
+.sp-entrance-v2__home-emblem:hover,
+.sp-entrance-v2__home-emblem:focus-visible {
+  filter: drop-shadow(0 0 6px rgba(0, 229, 255, 0.85)) drop-shadow(0 0 14px rgba(255, 0, 200, 0.55)) brightness(1.12);
+}
+
+/* Keyboard focus: elliptical ring hugging the emblem, not a box. */
+.sp-entrance-v2__home-emblem:focus-visible {
+  outline: 2px solid var(--cyan, #00e5ff);
+  outline-offset: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sp-entrance-v2__home-emblem {
+    transition: filter 0.2s ease;
+  }
+}
+
+/* Phones: the hero art's own BEAR CUBZ wordmark starts ~43px from the left
+   edge, so the emblem is kept small enough to clear it; an invisible pseudo
+   element keeps the touch target at 44x44px. */
+@media (max-width: 560px) {
+  .sp-entrance-v2__home-emblem {
+    top: 4px;
+    left: 2px;
+    padding: 0;
+  }
+  .sp-entrance-v2__home-emblem::before {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 44px;
+    height: 44px;
+    transform: translate(-50%, -50%);
+  }
+  .sp-entrance-v2__home-emblem img {
+    height: 40px;
+  }
+}

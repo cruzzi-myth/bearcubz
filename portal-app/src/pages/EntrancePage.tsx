@@ -409,6 +409,17 @@ export function EntrancePage() {
           screen reader needs around it. */}
       <h1 className="sp-entrance-v2__sr-label">Signal Portal — BEλR CUBZ // THE COLLECTIVE, Private Collaboration Network</h1>
 
+      {/* Return path to the main site. A plain same-tab anchor: no router,
+          no auth code, so the session is untouched (Supabase keeps it in
+          localStorage on the same origin). Fixed top-left, independent of
+          the artwork's coordinate system, like the admin badge top-right. */}
+      <a className="sp-entrance-v2__home-emblem" href="https://bearcubz.com/" aria-label="Return to BEλR CUBZ" title="Return to BEλR CUBZ">
+        <picture>
+          <source type="image/webp" srcSet={`${portalAsset('assets/signal-portal/bearcubz-emblem-128.webp')} 1x, ${portalAsset('assets/signal-portal/bearcubz-emblem-256.webp')} 2x`} />
+          <img src={portalAsset('assets/signal-portal/bearcubz-emblem-256.jpg')} alt="" width={85} height={128} decoding="async" />
+        </picture>
+      </a>
+
       {/* Stage K1.1: new chrome, independent of the illustrated
           artwork's own coordinate system (unlike every other control
           on this page) -- shown only once authorization has actually

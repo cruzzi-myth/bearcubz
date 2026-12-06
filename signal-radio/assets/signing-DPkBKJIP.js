@@ -1,0 +1,1 @@
+function e(e){let t=/^tx\/([a-z0-9]+(?:-[a-z0-9]+)*)(\/peaks)?$/.exec(e);return!t||t[1].length>80?null:{slug:t[1],kind:t[2]?`peaks`:`stream`}}var t=t=>!!t&&e(t)!==null;export{t};
